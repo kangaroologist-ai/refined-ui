@@ -1,0 +1,87 @@
+/* 基础样式：颜色、字、层次、按下的反馈都在这里。整份抄进项目，只改第 1 段的几个数。
+   只换一块的颜色：给那个元素同时写 data-theme 和新的 --hue、--hue-a，光写 --hue 不会变。
+   对比度按 0–360 每 10 度算过：字（ink、ink-2、accent、accent-2）在底和卡片上都 ≥4.5，色块（fill、fill-2）≥3。 */
+
+/* ── 1. 只改这里。这三个是数字，不是颜色，不能直接写进 background 或 color-mix；要颜色就用第 2 段的 --fill、--accent。色相 0–360（红 25、橙 55、黄 90、绿 150、青 195、蓝 250、紫 300、粉 350） ── */
+:root {
+  --hue: 250;        /* 中性色带一点点哪个颜色。跟着主角走，不要默认用蓝 */
+  --hue-a: 250;        /* 强调一：最重要的那件事 */
+  --hue-b: 55;         /* 强调二：和它相对的那件事。用不上就别用 */
+}
+
+/* ── 2. 颜色：由上面三个数算出来 ── */
+:root, [data-theme=light] {
+  color-scheme: light;
+  --bg: oklch(96.4% .008 var(--hue)); --card: oklch(99.4% .003 var(--hue)); --float: oklch(99.6% .002 var(--hue));
+  --ink: oklch(21% .02 var(--hue)); --ink-2: oklch(48% .022 var(--hue)); --line: oklch(21% .02 var(--hue) / .1);
+  --accent: oklch(48.5% .135 var(--hue-a)); --accent-2: oklch(48.5% .115 var(--hue-b)); --on-accent: #fff;   /* 写字、描线、按钮底 */
+  --fill: oklch(60.5% .15 var(--hue-a)); --fill-2: oklch(61% .13 var(--hue-b));                               /* 色块、柱子、进度：更亮，不能拿来写字 */
+  --soft: oklch(60.5% .15 var(--hue-a) / .12);                                                             /* 标签、选中的浅底 */
+  --deep: oklch(26% .045 var(--hue));                          /* 照片旁边放白字的深底 */
+  --rim: transparent;
+  --shadow: 0 1px 2px oklch(21% .03 var(--hue) / .08), 0 12px 32px oklch(21% .03 var(--hue) / .14);
+}
+/* 深色不是把浅色反过来：底不用纯黑，越靠上的层越亮，强调色调亮、降一点浓度，浮层加一圈细边 */
+[data-theme=dark] {
+  color-scheme: dark;
+  --bg: oklch(16.5% .018 var(--hue)); --card: oklch(22% .022 var(--hue)); --float: oklch(31% .03 var(--hue));
+  --ink: oklch(95.5% .008 var(--hue)); --ink-2: oklch(73% .022 var(--hue)); --line: oklch(100% 0 0 / .11);
+  --accent: oklch(80% .115 var(--hue-a)); --accent-2: oklch(81% .11 var(--hue-b)); --on-accent: oklch(20% .03 var(--hue-a));
+  --fill: oklch(72% .13 var(--hue-a)); --fill-2: oklch(75% .12 var(--hue-b)); --soft: oklch(80% .115 var(--hue-a) / .14);
+  --deep: oklch(15% .022 var(--hue));
+  --rim: oklch(100% 0 0 / .16);
+  --shadow: 0 1px 2px rgb(0 0 0 / .4), 0 12px 32px rgb(0 0 0 / .5);
+}
+
+[data-theme] { color: var(--ink); }   /* 单独换一块的颜色时，里面的字也要重新算，不然深色块里还是深色字 */
+
+/* ── 3. 字、间距、圆角、曲线 ── */
+@font-face { font-family: Num; src: url(numerals.woff2) format('woff2'); font-weight: 500; font-display: swap; unicode-range: U+20-3F, U+B0, U+B7, U+2013; } /* 只含数字的窄体，7 KB */
+:root {
+  --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --num: Num, -apple-system, "PingFang SC", "Noto Sans SC", sans-serif;
+  --t0: clamp(64px, 22vw, 96px);                                                    /* 主角是数字或字的时候用，一屏只有一处 */
+  --t1: 32px; --t2: 20px; --t3: 16px; --t4: 14px; --t5: 12px;                      /* 五级字号：大数字、标题、正文、次要、最小 */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; /* 间距：组内 8–12，组间 24–32 */
+  --r1: 22px; --r2: 14px; --r3: 9px;                                               /* 圆角：大块、按钮和图、小标签 */
+  --ease: cubic-bezier(.32, .72, 0, 1); --ease-out: cubic-bezier(.23, 1, .32, 1);  /* 移动用前一条，出现用后一条 */
+  --top: max(12px, env(safe-area-inset-top)); --bottom: max(16px, env(safe-area-inset-bottom));
+}
+@media (min-width: 860px) { :root { --t0: clamp(96px, 11vw, 168px); --t1: 40px; --t2: 22px; } }
+
+/* ── 4. 地基 ── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { background: var(--bg); -webkit-text-size-adjust: 100%; }
+body { min-height: 100vh; min-height: 100dvh; font: var(--t3)/1.5 var(--sans); color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+h1, h2, h3 { font-weight: 600; line-height: 1.22; text-wrap: balance; } h1 { font-size: 30px; } h2 { font-size: var(--t2); } h3 { font-size: var(--t3); }
+a { color: inherit; text-decoration: none; } ol, ul { list-style: none; } img { display: block; max-width: 100%; }
+[hidden] { display: none !important; }                                                 /* 不写这行，.btn 这类带 display 的样式会让 hidden 失效 */
+button { all: unset; box-sizing: border-box; cursor: pointer; text-align: center; }
+input, select, textarea { font: inherit; font-size: 16px; color: inherit; }        /* 小于 16px，iPhone 一点输入框就会放大整页 */
+svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+svg.art { width: 100%; height: auto; stroke: none; }                                  /* 上一行是给图标的；画面用的 svg 加 class="art"，不然每个形状都带一圈描边 */
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.num { font-family: var(--num); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }  /* 数和单位不拆成两行 */
+.num small, .unit { font: 500 max(12px, .42em)/1 var(--sans); margin-left: .15em; opacity: .8; }  /* 单位不到数字的一半，但不小于 12px */
+.dim { color: var(--ink-2); }
+
+/* ── 5. 常用件。能用这些拼就别新写 ── */
+.card { background: var(--card); border-radius: var(--r1); overflow: hidden; }                                    /* 平放的块：只靠底色分层，不加边框也不加阴影 */
+.float { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--float); box-shadow: 0 0 0 .5px var(--rim), 0 2px 10px oklch(21% .03 var(--hue) / .16); }  /* 真的浮着的东西才有阴影 */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: var(--r2); background: var(--ink); color: var(--card); font-weight: 600; }   /* 一屏最多一个 */
+.row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 48px; padding: 8px 0; text-align: left; } .row > svg { color: var(--ink-2); }
+.row + .row { border-top: 1px solid var(--line); }
+.tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px; background: var(--soft); color: var(--accent); font-size: var(--t5); font-weight: 500; }
+:is(.float, .btn, button.row, a.row, .press) { transition: transform .16s var(--ease-out), background-color .16s, color .16s, opacity .16s; }
+:is(.float, .btn, button.row, a.row, .press):active { transform: scale(.97); }                                       /* 能按的都要有按下的反馈 */
+/* 从按钮那里长出来的小菜单：加 .open 打开；transform-origin 指向按钮 */
+.pop { position: absolute; z-index: 30; min-width: 168px; padding: 6px; border-radius: 18px; background: var(--float); box-shadow: 0 0 0 .5px var(--rim), var(--shadow); transform-origin: calc(100% - 22px) -8px; opacity: 0; transform: scale(.94); visibility: hidden; transition: opacity .16s var(--ease-out), transform .2s var(--ease-out), visibility .2s; }
+.pop.open { opacity: 1; transform: none; visibility: visible; }
+.pop button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0 12px; border-radius: 12px; } .pop button:active { background: var(--line); }
+/* 展开收起，不用猜高度：外层 .fold，里面套一个 div，加 .open 打开 */
+.fold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .32s var(--ease), opacity .2s; } .fold > * { min-height: 0; overflow: hidden; visibility: hidden; transition: visibility .32s; }
+.fold.open { grid-template-rows: 1fr; opacity: 1; } .fold.open > * { visibility: visible; }
+.toast { position: fixed; z-index: 40; left: 50%; bottom: calc(var(--bottom) + 16px); translate: -50% 0; padding: 10px 16px; border-radius: 99px; background: oklch(22% .02 var(--hue) / .9); color: #fff; font-size: var(--t4); white-space: nowrap; opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity .18s, transform .22s var(--ease-out); }
+.toast.show { opacity: 1; transform: none; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01s !important; animation-duration: .01s !important; animation-iteration-count: 1 !important; } :is(.float, .btn, button.row, a.row, .press):active { transform: none; } }

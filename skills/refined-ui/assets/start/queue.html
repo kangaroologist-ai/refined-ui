@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f3ee">
+<title>候诊</title>
+<!-- 起步草稿：要排先后的列表（工单、待办、报修、候诊、审批）。一定要换的三样：数据和轻重、每类的图标、右边那几个人。
+谁、在哪用：宠物医院前台，电脑一天开着，隔着柜台瞄
+打开后最想知道的一件事：下一个该看谁，交给谁
+排第一的：豆包，因为【巧克力对狗有毒，每拖一分钟都更糟】，哪怕它刚来 6 分钟
+主角：还没人管的那一列
+签名：内容里的【轻重】变成界面里的【字的大小】，越急越大，不用标签
+画面：不另画。天天开着干活的界面，地方全给内容，好看靠字的大小和对齐
+颜色：中性带一点暖；强调一 砖红＝越拖越坏的；强调二 无
+首屏只放：还没人管的（什么事、是谁、等了多久）；右边是每个医生手上的
+点开才有的：无。列表里已经说完了，所以不开详情，在那一行上做完。要是有照片、经过、电话这些放不下的，右边换成详情：列表在左，详情在右
+动：交出去的那一行，从左边滑到那个医生名下 -->
+<style>/*BASE*/
+:root { --hue: 60; --hue-a: 32; --hue-b: 200; }
+body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; min-height: 100dvh; padding: calc(var(--top) + 8px) 20px var(--bottom); }
+.wait > li { border-bottom: 1px solid var(--line); }
+.it { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 56px; padding: 10px 0; text-align: left; }
+.it svg { color: var(--ink-2); } .it b { flex: 0 1 auto; min-width: 0; font-weight: 500; font-size: var(--t3); line-height: 1.2; text-wrap: balance; } .it .dim { flex: 1 0 5em; min-width: 5em; font-size: var(--t4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }   /* 事由写得长就折行，不许把「是哪一件」挤没 */ .it .num { font-size: 20px; }
+.lv2 .it { min-height: 76px; } .lv2 b { font-size: 22px; font-weight: 600; } .lv2 svg { width: 24px; height: 24px; }                       /* 轻重三档：字号、行高、颜色一起变 */
+.lv3 .it { display: grid; grid-template: "i b n" auto ". d d" auto / auto minmax(0, 1fr) auto; gap: 4px 14px; align-content: center; min-height: 112px; padding: 14px 0; } .lv3 svg { grid-area: i; width: 34px; height: 34px; color: var(--accent); } .lv3 b { grid-area: b; font-size: clamp(34px, 9.4vw, 40px); font-weight: 600; letter-spacing: -.02em; } .lv3 .dim { grid-area: d; white-space: normal; } .lv3 .num { grid-area: n; color: var(--accent); font-size: 28px; }
+.to { display: flex; gap: 8px; padding: 0 0 14px 34px; } .lv3 .to { padding-left: 48px; } .to button { flex: 0 1 132px; min-height: 44px; border-radius: 13px; background: var(--card); font-weight: 600; } .to .free { background: var(--ink); color: var(--card); }   /* 谁空着谁实心：一眼知道该给谁 */
+.staff { display: grid; gap: 12px; margin-top: 28px; } .staff > li { padding: 14px 16px 6px; border-radius: var(--r1); background: var(--card); transition: background-color .16s; } .staff h2 { font-size: var(--t3); display: flex; justify-content: space-between; } .staff h2 span { font-weight: 400; color: var(--ink-2); font-size: var(--t4); }
+.staff > li:not(.has) { padding-bottom: 14px; } .staff .over { background: var(--soft); }
+.ok { display: grid; place-items: center; width: 44px; height: 44px; margin: 0 -10px 0 -12px; } .ok i { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ink-2); } .ok svg { width: 15px; height: 15px; stroke-width: 2.6; color: var(--card); opacity: 0; transition: opacity .12s; } .ok i { transition: background-color .16s; } .ok:active i, .ok.done i { background: var(--ink); } .ok:active svg, .ok.done svg { opacity: 1; }
+.none { padding: 34px 0; font-size: var(--t1); font-weight: 600; }
+.toast { display: flex; gap: 14px; align-items: center; } .toast.show { pointer-events: auto; } .toast button { font-weight: 600; min-height: 44px; margin: -10px -6px; padding: 0 6px; }
+@media (min-width: 860px) {                                                     /* 大屏：没人管的在左，每个人手上的在右，能把左边的拖过去 */
+  body { grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); gap: 0 64px; padding: 44px 48px; } body > * { grid-column: 1; } .staff { grid-column: 2; grid-row: 1 / span 9; margin-top: 0;   /* 右列钉死：以后往 body 里加别的块，都排在左列下面，挤不走它 */ align-content: start; gap: 16px; } .staff > li { padding: 20px 22px 10px; min-height: 124px; } .staff h2 { font-size: var(--t2); }
+  .wait .it { cursor: grab; } .lv3 .it { min-height: 148px; } .lv3 b { font-size: 56px; line-height: 1.12; } .lv3 svg { width: 46px; height: 46px; } .lv3 .dim { font-size: var(--t3); } .lv3 .to { padding-left: 60px; padding-bottom: 26px; } .lv2 .it { min-height: 88px; } .lv2 b { font-size: 28px; } .lv2 .to { padding-left: 38px; }
+}
+</style>
+</head>
+<body>
+<main><ol class="wait" id="wait" aria-label="还没人看的"></ol></main>
+<ol class="staff" id="staff" aria-label="每个医生手上的"></ol>
+<div class="toast" id="toast" role="status"><span></span><button id="undo">撤销</button></div>
+<script>
+const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const icon = /*ICONS dog cat feather fish check*/{}, KIND = { 狗: 'dog', 猫: 'cat', 鸟: 'feather', 鱼: 'fish' };   // 每类一个图标，换成你的类别：漏水 droplet、电 bolt、门锁 lock。都用同一个就等于没画
+const STAFF = ['林医生', '周医生'];
+// 等了多久让代码减，不要心算：只填什么时候来的，[几天前, '几点']，不知道几点就只写 [几天前]
+const NOW = '10:40', min = (t) => t.split(':').reduce((h, m) => h * 60 + +m, 0), waited = ([d, t]) => d * 1440 + (t ? min(NOW) - min(t) : 0);
+// bad 是轻重，每一件都要想过再填：3 越拖越坏；2 有人干等着；1 放几天也没事。why 只写材料里有的，不加「很严重」这种没人说过的话
+let list = [
+  { id: 1, kind: '狗', who: '可乐', why: '打疫苗', bad: 1, since: [0, '9:30'] },
+  { id: 2, kind: '鸟', who: '团子', why: '剪指甲', bad: 1, since: [0, '9:45'] },
+  { id: 3, kind: '猫', who: '雪糕', why: '两天没吃饭', bad: 2, since: [0, '10:00'] },
+  { id: 4, kind: '猫', who: '煤球', why: '尿不出来', bad: 3, since: [0, '10:15'], doc: '林医生' },
+  { id: 5, kind: '狗', who: '豆包', why: '吃了巧克力', bad: 3, since: [0, '10:34'] },
+  { id: 6, kind: '鱼', who: '一缸孔雀鱼', why: '身上长白点', bad: 2, since: [0, '10:22'] },
+];
+if (q.get('data') === 'worst') { list[4].why = '把一整盒黑巧克力连包装吃了'; list[4].who = '亚历山德拉·维什涅夫斯卡的边牧'; list[4].since = [1, '10:40']; for (let i = 7; i < 40; i++) list.push({ ...list[i % 3], id: i }); }
+if (q.get('empty')) list = [];
+for (const x of list) x.wait = waited(x.since);
+const order = (a, b) => b.bad - a.bad || b.wait - a.wait;                         // 越拖越坏的在前；一样重才看谁等得久
+const span = (m) => { const [n, u] = m < 120 ? [m, '分'] : m < 1440 ? [Math.round(m / 60), '小时'] : [Math.round(m / 1440), '天']; return `<span class="num">${n}<small>${u}</small></span>`; };
+let cur = +location.hash.slice(1), undo = null;
+
+/** 改动前后各量一次位置，让每一行从原来的地方滑过去，跨列也行 */
+function flip(change) {
+  const at = () => new Map([...document.querySelectorAll('[data-id]')].map((e) => [e.dataset.id, e.getBoundingClientRect()])), old = at(); change(); if (calm) return;
+  for (const e of document.querySelectorAll('[data-id]')) { const a = old.get(e.dataset.id), b = e.getBoundingClientRect(), x = a ? a.left - b.left : 0, y = a ? a.top - b.top : 12; if (x || y) e.animate([{ transform: `translate(${x}px, ${y}px)`, opacity: a ? 1 : 0 }, {}], { duration: 340, easing: 'cubic-bezier(.32,.72,0,1)' }); }
+}
+function draw() {
+  const wait = list.filter((x) => !x.doc).sort(order), free = STAFF.find((d) => !list.some((x) => x.doc === d)); if (!wait.some((x) => x.id === cur)) cur = wait[0]?.id;
+  // 每行「出了什么事」和「是哪一件」都不能减，光剩图标没人猜得到。动作只在选中的那一行露出来
+  $('wait').innerHTML = wait.map((x) => `<li class="lv${x.bad}" data-id="${x.id}"><button class="it" data-pick="${x.id}" aria-pressed="${x.id === cur}">${icon[KIND[x.kind]]}<b>${x.why}</b><span class="dim">${x.who}</span>${span(x.wait)}</button>${x.id === cur ? `<div class="to">${STAFF.map((d) => `<button class="press${d === free ? ' free' : ''}" data-doc="${d}">${d}</button>`).join('')}</div>` : ''}</li>`).join('') || '<li class="none">都有人看了</li>';
+  $('staff').innerHTML = STAFF.map((d) => { const has = list.filter((x) => x.doc === d).sort(order); return `<li data-staff="${d}" class="${has.length ? 'has' : ''}"><h2>${d}${has.length ? '' : '<span>空着</span>'}</h2>${has.map((x) => `<div class="it" data-id="${x.id}"><button class="ok" data-done="${x.id}" aria-label="${x.who}看完了"><i>${icon.check}</i></button><b>${x.why}</b><span class="dim">${x.who}</span></div>`).join('')}</li>`; }).join('');
+  if (cur) history.replaceState(null, '', `#${cur}`);
+}
+function tell(text, back) { undo = back; $('toast').firstElementChild.textContent = text; $('toast').classList.add('show'); clearTimeout(tell.t); tell.t = setTimeout(() => $('toast').classList.remove('show'), 5000); }
+function give(id, doc) { const o = list.find((x) => x.id === id); if (!o) return; flip(() => { o.doc = doc; draw(); }); tell(`${o.who}交给${doc}了`, () => flip(() => { delete o.doc; cur = o.id; draw(); })); }
+// 直接做，给 5 秒反悔，不弹「确定吗」
+$('wait').onclick = (e) => { const d = e.target.closest('[data-doc]'), p = e.target.closest('[data-pick]'); if (d) give(cur, d.dataset.doc); else if (p && !drag?.moved) flip(() => { cur = +p.dataset.pick; draw(); }); };
+$('staff').onclick = (e) => { const b = e.target.closest('[data-done]'); if (!b) return; b.classList.add('done'); const o = list.find((x) => x.id === +b.dataset.done); setTimeout(() => { flip(() => { list = list.filter((x) => x !== o); draw(); }); tell(`${o.who}看完了`, () => flip(() => { list.push(o); draw(); })); }, calm ? 0 : 160); };
+$('undo').onclick = () => { undo?.(); undo = null; $('toast').classList.remove('show'); };
+addEventListener('keydown', (e) => { const d = { ArrowDown: 1, ArrowUp: -1 }[e.key], w = list.filter((x) => !x.doc).sort(order), i = w.findIndex((x) => x.id === cur); if (d && w[i + d]) { e.preventDefault(); flip(() => { cur = w[i + d].id; draw(); }); } if (/^[1-9]$/.test(e.key) && STAFF[e.key - 1] && cur) give(cur, STAFF[e.key - 1]); });
+// 电脑上还能把一行直接拖到某个人名下
+let drag = null; const over = (x, y) => document.elementsFromPoint(x, y).find((e) => e.matches?.('[data-staff]'));
+$('wait').onpointerdown = (e) => { const li = e.target.closest('li[data-id]'); if (li && e.pointerType === 'mouse' && !e.target.closest('.to')) drag = { li, id: +li.dataset.id, x: e.clientX, y: e.clientY, moved: false }; };
+addEventListener('pointermove', (e) => { if (!drag) return; const x = e.clientX - drag.x, y = e.clientY - drag.y; if (!drag.moved && Math.hypot(x, y) < 6) return; drag.moved = true; Object.assign(drag.li.style, { transform: `translate(${x}px, ${y}px)`, position: 'relative', zIndex: 9, pointerEvents: 'none' }); const t = over(e.clientX, e.clientY); [...$('staff').children].forEach((s) => s.classList.toggle('over', s === t)); });
+addEventListener('pointerup', (e) => { if (!drag) return; const d = drag, t = d.moved && over(e.clientX, e.clientY); if (d.moved) { if (t) give(d.id, t.dataset.staff); else flip(draw); } setTimeout(() => (drag = null)); });
+draw();
+</script>
+</body>
+</html>

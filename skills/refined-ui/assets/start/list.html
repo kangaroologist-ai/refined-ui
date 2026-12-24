@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#efe6d8">
+<title>今天的花</title>
+<!-- 起步草稿：列表和详情（订单、送货、菜单、藏书），每件东西自己就有样子。要排先后的工单、待办，用 queue.html。一定要换的三样：数据和排序、三个色相、画面。只换字不换画面，就是换皮。
+谁、在哪用：花店送货的人，手机夹在车把上，店里电脑也开着
+打开后最想知道的一件事：下一单几点、送到哪
+主角：下一单的那束花
+签名：内容里的【花色和枝数】变成界面里的【一束花，几枝就是几朵】
+画面：一束花，占上半屏，art.md 的 H
+颜色：中性带一点牛皮纸；每单的颜色就是花的颜色
+首屏只放：下一单的时间、地点、花；后面几单的时间和地点
+点开才有的：是谁、什么花、几枝、电话和留言。多不出东西就别开详情，用 queue.html 那种
+动：点哪一单，花就散开重组成那一束；送到了，下一单顶上来 -->
+<style>/*BASE*/
+:root { --hue: 75; --hue-a: 45; --hue-b: 150; }
+body { display: grid; grid: "hero" minmax(0, 1fr) "next" auto "act" auto / 100%; height: 100dvh; overflow: hidden; }
+.hero { grid-area: hero; position: relative; display: flex; flex-direction: column; justify-content: flex-end; padding: var(--top) 20px 18px; overflow: hidden; background: color-mix(in oklab, var(--c) 30%, var(--bg)); transition: background-color .4s; }
+.bunch { position: absolute; left: 60%; }
+.bunch svg { position: absolute; left: -50px; top: -50px; width: 100px; height: 100px; transition: transform .5s var(--ease); } .bunch .leaf { overflow: visible; }
+.where { display: grid; justify-items: start; align-self: start; max-width: min(100%, 24em); text-align: left; transform-origin: 0 100%; }
+.when { font-size: var(--t0); line-height: .95; } .where strong { font-size: var(--t2); font-weight: 600; line-height: 1.3; } #what { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.next { grid-area: next; max-height: 220px; overflow-y: auto; padding: 4px 20px 0; }
+.next .row { min-height: 52px; } .next .num { width: 58px; font-size: 20px; } .next span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.next svg { width: 26px; height: 26px; } .next .on { display: none; }      /* 手机上，眼下这一单已经在上面了，下面不再列一遍 */
+.act { grid-area: act; margin: 10px 20px var(--bottom); }
+.toast { display: flex; gap: 14px; align-items: center; } .toast.show { pointer-events: auto; } .toast button { font-weight: 600; min-height: 44px; margin: -10px -6px; padding: 0 6px; }
+@media (min-width: 860px) {                                                     /* 大屏：列表在左，选中的高亮，位置不动；详情在右，放得下就不折叠 */
+  body { grid: "next hero" minmax(0, 1fr) / minmax(320px, 1fr) 1.9fr; }
+  .hero { padding: 40px; } .next { max-height: 100dvh; padding: 28px 16px; } .next .row { min-height: 60px; padding: 8px 16px; border: 0; border-radius: var(--r2); } .next .on { display: block; } .next .on .row { background: color-mix(in oklab, var(--c) 30%, var(--bg)); }
+  #more { order: 3; grid-template-rows: 1fr; opacity: 1; } #more > * { visibility: visible; } #note { font-size: var(--t2); }
+  .when, .where strong { display: none; } #what { order: -1; font-size: 60px; font-weight: 600; line-height: 1.1; letter-spacing: -.02em; color: var(--ink); margin-bottom: 14px; } #what span + span { flex-basis: 100%; margin-top: 8px; font-size: var(--t2); letter-spacing: 0; }   /* 时间地点左边高亮的那行已经写了，这里不再说；最大的字留给列表里没有的 */
+  .act { grid-area: hero; position: relative; z-index: 1; align-self: end; justify-self: end; margin: 0 40px 40px 0; min-width: 150px; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="flower" viewBox="-1 -1 2 2"></symbol></svg>
+<main class="hero" id="hero">
+  <div class="bunch" id="bunch" aria-hidden="true"></div>
+  <button class="where press" id="where" aria-expanded="false"><span class="num when" id="when"></span><strong id="place"></strong><span class="dim" id="what"></span></button>
+  <div class="fold" id="more"><div><p id="note" style="padding-top:8px"></p></div></div>
+</main>
+<ol class="next" id="next" aria-label="后面的"></ol>
+<button class="btn act" id="done">送到了</button>
+<div class="toast" id="toast" role="status"><span></span><button id="undo">撤销</button></div>
+<script>
+const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+// 先后按用的人心里的先后排（这里是几点要送到）。不要按编号
+let list = [
+  { id: 1, at: '10:30', where: '银杏北路 88 号', who: '张敏', kind: '粉玫瑰', n: 19, c: '#ee8ba0', note: '尾号 2030，放前台就行' },
+  { id: 2, at: '11:00', where: '梧桐里', who: '周予安', kind: '向日葵', n: 7, c: '#f3b72f', note: '尾号 4455' },
+  { id: 3, at: '11:40', where: '南湖南区', who: '陈可', kind: '白桔梗', n: 11, c: '#e9dfc9', note: '尾号 1188，别按门铃，孩子在睡' },
+  { id: 4, at: '13:20', where: '柳荫九条', who: '林砚', kind: '绣球', n: 5, c: '#7d93e0', note: '尾号 9090' },
+  { id: 5, at: '15:00', where: '松林路', who: '沈一诺', kind: '洋桔梗', n: 15, c: '#b58ad8', note: '尾号 6611' },
+];
+if (q.get('data') === 'worst') { Object.assign(list[0], { where: '银杏北路 128 号院东区 3 号楼 B 座 1203 室', who: '亚历山德拉·维什涅夫斯卡', n: 99 }); for (let i = 6; i < 40; i++) list.push({ ...list[i % 5], id: i, at: `${15 + (i >> 3)}:${String((i % 8) * 7).padStart(2, '0')}` }); }
+if (q.get('empty')) list = [];
+let cur = +location.hash.slice(1) || list[0]?.id, gone = null;
+
+// ── 画面：几枝就是几朵。换成你的内容：一箱几瓶、一桌几人、一册几页 ──
+const ring = (k, rx, ry, y, mix) => Array.from({ length: k }, (_, i) => `<ellipse cy="${-y}" rx="${rx}" ry="${ry}" transform="rotate(${(i * 360) / k})" fill="color-mix(in oklab, var(--c), ${mix})" stroke="color-mix(in oklab, var(--c), #40200a 24%)" stroke-width=".022"/>`).join('');
+$('flower').innerHTML = `<circle r=".84" cy=".12" fill="#000" opacity=".1"/>${ring(9, 0.28, 0.43, 0.53, '#fff 24%')}${ring(7, 0.23, 0.32, 0.33, '#fff 6%')}<circle r=".17" fill="color-mix(in oklab, var(--c), #4a2c08 55%)"/>`;
+const MAX = 48, bloom = '<svg class="art"><use href="#flower"/></svg>', leaf = Array.from({ length: 13 }, (_, i) => `<path d="M0 -30C22 -58 20 -100 0 -126C-20 -100 -22 -58 0 -30" transform="rotate(${i * 27.7 + (i % 3) * 7}) scale(${1 - (i % 3) * 0.09})" fill="oklch(${46 + (i % 4) * 5}% .075 ${138 + (i % 3) * 8})"/>`).join('');
+$('bunch').innerHTML = `<svg class="art leaf" viewBox="-50 -50 100 100">${leaf}</svg>` + bloom.repeat(MAX);
+const [leaves, ...heads] = $('bunch').children;
+function arrange(n) {                                                           // 向日葵籽的排法：每朵转 137.5 度，自然又不挤
+  const room = $('where').offsetTop, R = Math.min($('hero').clientWidth * 0.36, room * 0.4), k = Math.min(n, MAX), size = (R * 2.5) / Math.sqrt(k + 1.5); // 只用时间上面那块地方，不压字
+  $('bunch').style.top = `${room * 0.52}px`; leaves.style.transform = `scale(${(R / 112).toFixed(3)})`;
+  heads.forEach((e, i) => { const r = k > 1 ? R * Math.sqrt((i + 0.4) / k) : 0, a = i * 2.39996; e.style.zIndex = MAX - i; e.style.transitionDelay = `${Math.min(i, k) * 6}ms`; e.style.transform = i < k ? `translate(${(r * Math.cos(a)).toFixed(1)}px, ${(r * Math.sin(a)).toFixed(1)}px) rotate(${(i * 47) % 360}deg) scale(${(size / 100).toFixed(3)})` : 'scale(0)'; });
+}
+
+/** 改动前后各量一次位置，让每一行从原来的地方滑过去 */
+function flip(box, change) {
+  const seen = () => [...box.children].filter((e) => e.offsetParent), old = new Map(seen().map((e) => [e.dataset.id, e.getBoundingClientRect().top])); change(); if (calm) return;
+  for (const e of seen()) { const d = old.has(e.dataset.id) ? old.get(e.dataset.id) - e.getBoundingClientRect().top : 20; if (d) e.animate([{ transform: `translateY(${d}px)`, opacity: old.has(e.dataset.id) ? 1 : 0 }, {}], { duration: 320, easing: 'cubic-bezier(.32,.72,0,1)' }); }
+}
+function show(id) {
+  const o = list.find((x) => x.id === id) ?? list[0]; cur = o?.id; $('done').hidden = !o; $('more').classList.remove('open'); $('where').setAttribute('aria-expanded', false);
+  flip($('next'), () => { $('next').innerHTML = list.map((x) => `<li data-id="${x.id}" class="${x === o ? 'on' : ''}" style="--c:${x.c}"><button class="row" data-go="${x.id}" aria-current="${x === o}">${bloom}<span class="num">${x.at}</span><span>${x.where}</span></button></li>`).join(''); });
+  $('when').textContent = o?.at ?? ''; $('place').textContent = o?.where ?? '今天的都送完了'; $('where').disabled = !o; $('what').innerHTML = o ? `<span>${o.kind} ${o.n} 枝</span><span>${o.who}</span>` : '明天 9:00 开始'; $('note').textContent = o?.note ?? '';
+  $('hero').style.setProperty('--c', o?.c ?? 'oklch(78% .07 145)'); arrange(o?.n ?? 0); if (o) history.replaceState(null, '', `#${o.id}`);
+}
+$('next').onclick = (e) => { const b = e.target.closest('[data-go]'); if (b) show(+b.dataset.go); };
+$('where').onclick = () => $('where').setAttribute('aria-expanded', $('more').classList.toggle('open'));
+$('done').onclick = () => {                                                      // 直接做，给 5 秒反悔，不弹「确定吗」
+  const i = list.findIndex((x) => x.id === cur); if (i < 0) return; gone = { o: list[i], i }; list.splice(i, 1); show(list[i]?.id ?? list[0]?.id);
+  $('toast').firstElementChild.textContent = `${gone.o.who}的送到了`; $('toast').classList.add('show'); clearTimeout(show.t); show.t = setTimeout(() => $('toast').classList.remove('show'), 5000);
+};
+$('undo').onclick = () => { if (gone) list.splice(gone.i, 0, gone.o); show(gone?.o.id); gone = null; $('toast').classList.remove('show'); };
+addEventListener('keydown', (e) => { const d = { ArrowDown: 1, ArrowUp: -1 }[e.key], i = list.findIndex((x) => x.id === cur); if (d && list[i + d]) { e.preventDefault(); show(list[i + d].id); } });
+addEventListener('resize', () => arrange(list.find((x) => x.id === cur)?.n ?? 0));
+show(cur);
+</script>
+</body>
+</html>

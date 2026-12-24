@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#eef5f8">
+<title>喝水</title>
+<!-- 起步草稿：一屏一件事的工具（计数、计时、记录、打卡）。一定要换的三样：数据、三个色相、画面。只换字不换画面，就是换皮。
+谁、在哪用：上班的人，手机放桌边，随手点一下
+打开后最想知道的一件事：今天喝了几杯，够不够
+主角：杯数，泡在水里的大字
+签名：内容里的【喝了多少】变成界面里的【水面多高】
+画面：整屏的水，art.md 的 C 加 E
+颜色：中性带一点水色；强调一 蓝＝水；强调二 无
+首屏只放：杯数、还差几杯、这一周
+点开才有的：某天几杯（点那一天）
+动：点哪儿都加一杯，水涨上来；按住水面上下拖就能改 -->
+<style>/*BASE*/
+:root { --hue: 215; --hue-a: 232; --hue-b: 55; }
+body { overflow: hidden; }
+.cup { position: relative; height: 100dvh; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.pad { position: absolute; inset: 0; cursor: pointer; }
+.big { position: absolute; left: 20px; top: 40dvh; font-size: min(74vw, 46vh); line-height: .8; letter-spacing: -.05em; } .big small { font-size: 32px; letter-spacing: 0; }
+.water { position: absolute; inset: 0; pointer-events: none; color: #fff; }      /* 字有两份：水上一份深色，水里一份白色。水里那份反着移动，所以看起来没动 */
+.water i, .water b { transition: transform .7s var(--ease); }
+.water i { position: absolute; inset: 0 -120px -20px 0; font-style: normal; transform: translateY(calc((1 - var(--level)) * 100%)); background: linear-gradient(var(--fill), color-mix(in oklab, var(--fill), #04263f 42%)); clip-path: var(--wave); }
+[data-theme=dark] .water i { background: linear-gradient(color-mix(in oklab, var(--fill), #04202f 40%), color-mix(in oklab, var(--fill), #04202f 72%)); }
+.water i:first-child { opacity: .3; margin-left: -46px; translate: 0 -10px; }
+.water b { position: absolute; inset: 0; font-weight: inherit; transform: translateY(calc((var(--level) - 1) * 100%)); }
+.drag :is(i, b) { transition: none; }                                           /* 手指拖着的时候一比一跟，不加过渡 */
+.week { position: absolute; z-index: 2; top: calc(var(--top) + 6px); left: 12px; right: 12px; display: flex; justify-content: space-between; max-width: 420px; }
+.week button { display: grid; justify-items: center; gap: 6px; width: 46px; padding: 6px 0; font-size: var(--t5); color: var(--ink-2); }
+.week i { width: 12px; height: 34px; border-radius: 6px; overflow: hidden; background: var(--line); display: grid; align-items: end; } .week i::after { content: ''; height: calc(var(--v) * 100%); background: var(--fill); opacity: .45; }
+.week [aria-checked=true] { color: var(--ink); font-weight: 600; } .week [aria-checked=true] i::after { opacity: 1; }
+.left { position: absolute; z-index: 1; left: 24px; top: calc(var(--top) + 88px); pointer-events: none; }
+.btn { position: absolute; z-index: 2; left: 20px; right: 20px; bottom: var(--bottom); background: #fff; color: #10242e; }
+.toast { display: flex; gap: 14px; align-items: center; bottom: calc(var(--bottom) + 64px); } .toast.show { pointer-events: auto; } .toast button { font-weight: 600; min-height: 44px; margin: -10px -6px; padding: 0 6px; }
+@media (min-width: 860px) { .big { left: 7vw; font-size: 62vh; } .week, .left { left: 7vw; } .btn { left: auto; right: 7vw; bottom: 40px; min-width: 180px; } }
+</style>
+</head>
+<body>
+<main class="cup" id="cup">
+  <p class="num big"><span data-n></span><small>杯</small></p>
+  <div class="water" aria-hidden="true"><i></i><i><b><span class="num big"><span data-n></span><small>杯</small></span></b></i></div>
+  <div class="pad" id="pad" role="slider" tabindex="0" aria-label="喝了几杯" aria-valuemin="0" aria-valuemax="12"></div>
+  <div class="week" id="week" role="radiogroup" aria-label="这一周"></div>
+  <h1 class="left" id="left" style="font-size:var(--t2)"></h1>
+  <button class="btn" id="add">喝了一杯</button>
+</main>
+<div class="toast" id="toast" role="status"><span></span><button id="undo">撤销</button></div>
+<script>
+const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), GOAL = 8, FULL = 0.68;   // 喝够时水面到屏幕七成高，给顶上的字留地方
+const days = [['五', 6], ['六', 4], ['日', 8], ['一', 7], ['二', 5], ['三', 8], ['今天', q.get('empty') ? 0 : q.get('data') === 'worst' ? 12 : 5]]; let on = 6;
+// 水面的波浪：用 clip-path 裁。不要用 SVG 加渐变叠成的遮罩，iPhone 第一次打开会漏画一半
+const wave = (w, amp = 6, len = 120) => `polygon(${Array.from({ length: Math.ceil(w / 8) + 1 }, (_, i) => `${i * 8}px ${(amp + 1 - amp * Math.sin((i * 16 * Math.PI) / len)).toFixed(1)}px`).join()}, ${Math.ceil(w / 8) * 8}px 100%, 0 100%)`;
+const cut = () => document.documentElement.style.setProperty('--wave', wave(innerWidth + 160)); cut(); addEventListener('resize', cut);
+const level = (n) => Math.min(0.74, 0.14 + (n / GOAL) * (FULL - 0.14));
+function draw(n = days[on][1]) {
+  const m = Math.round(n), gap = GOAL - m; $('cup').style.setProperty('--level', level(n).toFixed(4)); document.querySelectorAll('[data-n]').forEach((e) => (e.textContent = m));
+  $('left').textContent = !m ? '还没开始喝' : gap > 0 ? `还差 ${gap} 杯` : gap ? `多喝了 ${-gap} 杯` : '喝够了'; $('add').style.visibility = on === 6 ? '' : 'hidden';
+  $('week').innerHTML = days.map(([d, v], i) => `<button role="radio" aria-checked="${i === on}" aria-label="${d} ${v} 杯" data-day="${i}"><i style="--v:${Math.min(1, v / GOAL)}"></i>${d}</button>`).join(''); $('pad').setAttribute('aria-valuenow', m); $('pad').setAttribute('aria-valuetext', `${m} 杯`);
+}
+function set(n, tell) {
+  const was = days[6][1]; on = 6; days[6][1] = Math.max(0, Math.min(12, n)); draw(); if (!tell || was === days[6][1]) return;
+  $('toast').firstElementChild.textContent = `第 ${days[6][1]} 杯`; $('undo').onclick = () => { set(was); $('toast').classList.remove('show'); }; $('toast').classList.add('show'); clearTimeout(set.t); set.t = setTimeout(() => $('toast').classList.remove('show'), 5000);
+}
+$('add').onclick = () => set(days[6][1] + 1, true);
+$('week').onclick = (e) => { const b = e.target.closest('[data-day]'); if (b) { on = +b.dataset.day; draw(); $('week').children[on].focus({ preventScroll: true }); } };
+// 点一下加一杯；上下拖，水面跟着手指走，松手停在整杯
+let from = null; const pad = $('pad');
+pad.onpointerdown = (e) => { if (on !== 6) return; from = { y: e.clientY, n: days[6][1], moved: false }; pad.setPointerCapture(e.pointerId); };
+pad.onpointermove = (e) => { if (!from) return; const d = from.y - e.clientY; if (!from.moved && Math.abs(d) < 8) return; from.moved = true; $('cup').classList.add('drag'); from.now = Math.max(0, Math.min(12, from.n + (d / innerHeight) * (GOAL / (FULL - 0.14)))); draw(from.now); };
+pad.onpointerup = pad.onpointercancel = (e) => { if (!from) return; $('cup').classList.remove('drag'); if (from.moved) set(Math.round(from.now)); else if (e.type === 'pointerup') set(from.n + 1, true); from = null; };
+pad.onkeydown = (e) => { const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); set(days[6][1] + d); } };
+draw();
+</script>
+</body>
+</html>

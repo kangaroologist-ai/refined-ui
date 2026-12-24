@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f3f5f8">
+<title>剪头发</title>
+<!-- 起步草稿：预订、选时间、报修、下单。一定要换的三样：数据、三个色相、画面。只换字不换画面，就是换皮。
+谁、在哪用：想剪头发的人，手机，路上
+打开后最想做的一件事：挑个有空的时间订下来
+主角：那一天
+签名：内容里的【几点有空】变成界面里的【几点看得见天】，约满的时候天是断开的
+画面：从早到晚的天色，占大半屏，art.md 的 A
+颜色：中性带一点天色；强调一 无；强调二 无（天色就是颜色）
+首屏只放：七天、谁来剪、这一天的空档、一个按钮
+点开才有的：多长时间、地址（订好以后才说）
+动：白色那块就是你，按住上下拖，松手停在最近的空档 -->
+<style>/*BASE*/
+:root { --hue: 245; --hue-a: 245; --hue-b: 55; }
+body { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 14px; height: 100dvh; max-width: 520px; margin: 0 auto; padding: calc(var(--top) + 4px) 20px var(--bottom); overflow: hidden; }
+[role=radiogroup] { display: flex; gap: 4px; } [role=radio] { flex: 1; min-height: 44px; text-align: center; color: var(--ink-2); font-size: var(--t4); transition: background-color .16s, color .16s; }
+.days [role=radio] { padding: 7px 0; border-radius: var(--r2); line-height: 1.35; } .days .num { display: block; font-size: 26px; line-height: 1.1; color: var(--ink); }
+.days [aria-checked=true] { background: var(--ink); color: var(--card); } .days [aria-checked=true] .num { color: inherit; } .days .full[aria-checked=false] .num { color: var(--ink-2); text-decoration: line-through; text-decoration-thickness: 1px; }
+.who { padding: 3px; border-radius: 16px; background: var(--line); } .who [role=radio] { border-radius: 13px; } .who [aria-checked=true] { background: var(--card); color: var(--ink); font-weight: 600; }
+.lane { position: relative; margin-left: 40px; touch-action: none; cursor: pointer; }
+.free { position: absolute; left: 0; right: 0; border-radius: 12px; }             /* 每段空档露出整天天色里属于它的那一截 */
+.hour { position: absolute; left: -40px; transform: translateY(-50%); font-size: 14px; color: var(--ink-2); pointer-events: none; }
+.me { position: absolute; left: 6px; right: 6px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border-radius: 10px; background: #fff; color: #16202e; box-shadow: 0 1px 2px rgb(10 20 40 / .16), 0 8px 24px rgb(10 20 40 / .24); font-size: 22px; transition: transform .28s var(--ease); will-change: transform; } .me small { margin-left: auto; font-size: 14px; }
+.lane.drag .me { transition: none; } .btn { width: 100%; } .btn[aria-disabled=true] { background: var(--soft); color: var(--accent); }
+.toast { display: flex; gap: 14px; align-items: center; bottom: calc(var(--bottom) + 64px); } .toast.show { pointer-events: auto; } .toast button { font-weight: 600; min-height: 44px; margin: -10px -6px; padding: 0 6px; }
+@media (min-width: 860px) {                                                     /* 大屏：左边选哪天、谁来剪，右边是那一天 */
+  body { grid: "days lane" auto "who lane" auto ". lane" minmax(0, 1fr) "ok lane" auto / 1fr 1.25fr; gap: 20px 72px; max-width: 1080px; padding: 56px 32px; }
+  .days { grid-area: days; } .who { grid-area: who; } .lane { grid-area: lane; } .btn { grid-area: ok; }
+}
+@media (max-height: 520px) and (max-width: 859px) { body { height: auto; overflow: auto; } .lane { height: 460px; } }   /* 手机横过来：不硬塞进一屏，让页面能滚 */
+</style>
+</head>
+<body>
+<div class="days" id="days" role="radiogroup" aria-label="哪天"></div>
+<div class="who" id="who" role="radiogroup" aria-label="谁来剪"></div>
+<main class="lane" id="lane"><div id="free"></div><div class="me num" id="me" role="slider" tabindex="0" aria-label="几点" aria-valuemin="10" aria-valuemax="20"><span id="at"></span><small>45 分</small></div></main>
+<button class="btn" id="ok"></button>
+<div class="toast" id="toast" role="status"><span></span><button id="undo">撤销</button></div>
+<script>
+const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), OPEN = 10, CLOSE = 20, LONG = 0.75, STEP = 0.25;   // 营业时间；剪一次 45 分钟；15 分钟一格
+const WHO = ['都行', '阿杰', '小林'], days = ['四', '五', '六', '日', '一', '二', '三'].map((d, i) => ({ d: i ? d : '今天', n: 15 + i }));
+// 每个人每天已经约出去的时段。换成真的数据
+const BUSY = { 1: [[10, 11.75], [13, 14], [15.5, 17.25], [18.5, 20]], 2: [[10, 11.5], [12.75, 14], [15.25, 17], [19, 20]] }, taken = (day, who) => (q.get('empty') ? [[OPEN, CLOSE]] : BUSY[who].map(([a, b]) => { const d = (((day * 3) % 5) - 1) * 0.25; return [Math.max(OPEN, a === OPEN ? a : a + d), Math.min(CLOSE, b === CLOSE ? b : b + d)]; }));
+/** 空档：能放得下一次的才算 */
+const holes = (list) => { let t = OPEN; const out = []; for (const [a, b] of [...list].sort((x, y) => x[0] - y[0])) { if (a - t >= LONG) out.push([t, a]); t = Math.max(t, b); } if (CLOSE - t >= LONG) out.push([t, CLOSE]); return out; };
+const merge = (list) => { const out = []; for (const h of list.sort((x, y) => x[0] - y[0])) { const l = out.at(-1); if (l && h[0] <= l[1]) l[1] = Math.max(l[1], h[1]); else out.push([...h]); } return out; };
+const free = (day, who) => (who ? holes(taken(day, who)) : merge([...holes(taken(day, 1)), ...holes(taken(day, 2))]));
+let day = 2, who = 0, t = 14.5, booked = null; const clock = (x) => `${Math.floor(x)}:${String(Math.round((x % 1) * 60)).padStart(2, '0')}`;
+const near = (x) => { let best = null; for (const [a, b] of free(day, who)) { const y = Math.round(Math.max(a, Math.min(b - LONG, x)) / STEP) * STEP; if (best === null || Math.abs(y - x) < Math.abs(best - x)) best = y; } return best; };
+const SKY = ['#9cc9ec', '#8fc2ec', '#86bdec', '#8abfe9', '#9cc6e4', '#bcd0d6', '#e6cfae', '#f0b184', '#d98a78', '#7a6391', '#3a4478'];   // 10 点到 20 点，每小时一个颜色
+const pct = (x) => ((x - OPEN) / (CLOSE - OPEN)) * 100, place = (x) => { $('me').style.transform = `translateY(${(pct(x) / 100) * $('lane').clientHeight}px)`; $('at').textContent = clock(Math.round(x / STEP) * STEP); };
+function draw() {
+  $('days').innerHTML = days.map((x, i) => `<button role="radio" aria-checked="${i === day}" data-v="${i}" class="${free(i, who).length ? '' : 'full'}">${x.d}<span class="num">${x.n}</span></button>`).join('');
+  $('who').innerHTML = WHO.map((x, i) => `<button role="radio" aria-checked="${i === who}" data-v="${i}">${x}</button>`).join('');
+  $('free').innerHTML = free(day, who).map(([a, b]) => `<div class="free" style="top:${pct(a)}%;height:calc(${pct(b) - pct(a)}% - 2px);background:linear-gradient(${SKY.join(',')}) 0 ${(pct(a) / (100 - (pct(b) - pct(a)) || 1)) * 100}% / 100% ${(100 / (pct(b) - pct(a))) * 100}%"></div>`).join('') + [10, 12, 14, 16, 18, 20].map((h) => `<span class="hour num" style="top:${pct(h)}%">${h}</span>`).join('');
+  $('me').style.height = `${pct(OPEN + LONG)}%`; const s = near(t); $('me').hidden = s === null; if (s !== null) { t = s; place(t); $('me').setAttribute('aria-valuenow', t); $('me').setAttribute('aria-valuetext', clock(t)); }
+  const label = `周${days[day].d.replace('今天', '四')} ${clock(t)}`; $('ok').textContent = s === null ? '这天满了，看看明天' : booked ? `订好了，${label} 见` : `订${label}`; $('ok').setAttribute('aria-disabled', !!booked);
+}
+const pick = (box, f) => { $(box).onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; booked = null; f(+b.dataset.v); draw(); $(box).children[+b.dataset.v].focus({ preventScroll: true }); }; }; pick('days', (v) => (day = v)); pick('who', (v) => (who = v));
+// 点空档就过去；按住拖，一比一跟着手指，松手停在最近的空档
+const lane = $('lane'); let grip = null; const timeAt = (y) => OPEN + ((y - lane.getBoundingClientRect().top) / lane.clientHeight) * (CLOSE - OPEN);
+lane.onpointerdown = (e) => { if (near(t) === null) return; booked = null; const on = e.target.closest('#me'); grip = { off: on ? timeAt(e.clientY) - t : LONG / 2, y: e.clientY, moved: false }; lane.setPointerCapture(e.pointerId); };
+lane.onpointermove = (e) => { if (!grip) return; if (!grip.moved && Math.abs(e.clientY - grip.y) < 5) return; grip.moved = true; lane.classList.add('drag'); place((t = Math.max(OPEN, Math.min(CLOSE - LONG, timeAt(e.clientY) - grip.off)))); };
+lane.onpointerup = lane.onpointercancel = (e) => { if (!grip) return; lane.classList.remove('drag'); if (!grip.moved && e.type === 'pointerup') t = timeAt(e.clientY) - grip.off; grip = null; draw(); };
+$('me').onkeydown = (e) => { const d = { ArrowDown: STEP, ArrowUp: -STEP }[e.key]; if (!d) return; e.preventDefault(); booked = null; let x = t + d; for (let i = 0; i < 60 && near(x) === t; i++) x += d; t = x; draw(); };
+$('ok').onclick = () => {
+  if (near(t) === null) { day = (day + 1) % 7; return draw(); } if (booked) return; booked = { day, who, t }; draw();
+  $('toast').firstElementChild.textContent = '到时候提前一小时提醒你'; $('undo').onclick = () => { booked = null; draw(); $('toast').classList.remove('show'); }; $('toast').classList.add('show'); setTimeout(() => $('toast').classList.remove('show'), 5000);
+};
+addEventListener('resize', draw); draw();
+</script>
+</body>
+</html>

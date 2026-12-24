@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1428">
+<title>山顶过一夜</title>
+<!-- 起步草稿：落地页、活动、课程、民宿、报名页。一定要换的三样：文字和价钱、三个色相、画面。只换字不换画面，就是换皮。
+谁、在哪用：朋友圈里点开的人，手机，单手
+打开后最想知道的一件事：去了能看到什么，哪天，多少钱
+主角：山顶那一夜的天
+签名：内容里的【几点做什么】变成界面里的【几点的天】，左右拖就是从傍晚过到天亮
+画面：天光、山、帐篷、星星，首屏大半，顶到屏幕边，art.md 的 A 加 B
+颜色：中性带一点夜蓝；强调一 帐篷里的灯光＝报名；强调二 无
+首屏只放：一句标题、几点在做什么、哪天在哪、价钱和按钮
+点开才有的：带什么、怎么去（往下滚）
+动：天跟着手指变；打开时从傍晚走到星星出来，只走一次 -->
+<style>/*BASE*/
+:root { --hue: 262; --hue-a: 62; --hue-b: 230; }
+body { padding-bottom: calc(76px + var(--bottom)); }
+.sky { position: relative; height: 66dvh; min-height: min(380px, 100dvh - 84px); overflow: hidden; touch-action: pan-y; cursor: grab; color: #fff; }
+.sky > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stars { opacity: var(--dark, 0); } .glow { opacity: calc(.25 + var(--dark, 0) * .75); }
+.now { position: absolute; left: 20px; top: calc(var(--top) + 8px); pointer-events: none; text-shadow: 0 1px 14px rgb(8 14 34 / .45); } .now .num { font-size: var(--t0); line-height: 1; }
+.stops { position: absolute; z-index: 1; inset: auto 0 0; display: flex; max-width: 640px; padding: 0 8px 6px; }
+.stops button { position: relative; flex: 1; min-height: 48px; text-align: center; font-size: var(--t4); color: rgb(255 255 255 / .78); transition: color .16s; }
+.stops [aria-checked=true] { color: #fff; font-weight: 600; } .stops button::before { content: ''; position: absolute; left: 50%; top: 2px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: currentColor; transition: transform .2s var(--ease-out); } .stops [aria-checked=true]::before { transform: scale(1.7); background: var(--fill); }
+.body { padding: 22px 20px 0; } h1 { font-size: 34px; margin-bottom: 14px; } .row { cursor: default; }
+.more { display: grid; gap: 22px; padding: 36px 20px 40px; } .more p { color: var(--ink-2); max-width: 32em; margin-top: 4px; }
+.bar { position: fixed; z-index: 5; inset: auto 0 0; display: flex; align-items: center; justify-content: space-between; padding: 12px 20px var(--bottom); background: var(--card); box-shadow: 0 -1px 0 var(--line); } .bar .num { font-size: 30px; line-height: 1.1; } .bar .btn { min-width: 148px; background: var(--fill); color: oklch(20% .04 var(--hue-a)); }
+@media (min-width: 860px) {                                                     /* 大屏：天铺满一整屏，字压在暗下来的山上 */
+  .sky { height: 100dvh; } .now { left: 6vw; top: 48px; } .stops { left: 6vw; right: auto; width: 560px; padding: 0; bottom: 28px; }
+  .body { position: absolute; z-index: 1; right: 6vw; bottom: 110px; width: 340px; padding: 0; color: #fff; } .body .row { color: #fff; } .body .row > svg { color: rgb(255 255 255 / .8); } .body .row + .row { border-color: rgb(255 255 255 / .18); } h1 { font-size: 48px; white-space: nowrap; }
+  .more { grid-template-columns: repeat(3, 1fr); padding: 64px 6vw; } .bar { inset: auto 6vw 24px auto; gap: 28px; padding: 12px 12px 12px 24px; border-radius: var(--r1); width: 340px; background: transparent; box-shadow: none; padding: 0; } body { padding-bottom: 0; } .bar .num { color: #fff; }
+}
+</style>
+</head>
+<body>
+<main>
+  <section class="sky" id="sky" role="slider" tabindex="0" aria-label="几点的山顶" aria-valuemin="17" aria-valuemax="30"><div class="now"><p class="num" id="clock"></p><p id="doing" style="font-size:var(--t2);font-weight:600"></p></div></section>
+  <div class="stops" id="stops" role="radiogroup" aria-label="几点做什么" style="position:relative;margin-top:-54px"></div>
+  <div class="body"><h1>山顶过一夜</h1>
+    <p class="row"><svg data-icon="日期"></svg>1 月 17 日，周六</p>
+    <p class="row"><svg data-icon="位置"></svg>灵山，城里开车 2 小时</p>
+    <p class="row"><svg data-icon="人数"></svg>一共 12 个人，还有 5 个位置</p></div>
+  <section class="more">
+    <div><h2>什么都不用带</h2><p>帐篷、睡袋、炉子都在山上。夜里零下 8 度，穿够。</p></div>
+    <div><h2>下雪也去</h2><p>风大于 6 级才取消，提前一天告诉你，钱全退。</p></div>
+    <div><h2>周日中午回到城里</h2><p>看完日出，吃碗面，9:30 下山。</p></div>
+  </section>
+</main>
+<div class="bar"><p><span class="num">380<small>元</small></span></p><button class="btn press" id="join">占一个位置</button></div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const $ = (id) => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const PLAN = [[17.5, '搭帐篷'], [19.5, '煮火锅'], [23, '看星星'], [29.6, '等日出']];   // 几点做什么；24 点以后接着往上数
+// ── 画面：天色按时间算（art.md A），山越远越接近天色（B）。换成你的内容：海、城、草原、屋顶 ──
+const SKY = [[17, '#5b7fbd', '#f6c48e'], [18, '#34478a', '#e58a68'], [19.4, '#17234a', '#4a4a86'], [21, '#0b1230', '#1d2a52'], [27.5, '#0a1028', '#1a2750'], [28.8, '#22346e', '#8a6a96'], [29.6, '#4a6db0', '#f2a77e'], [30, '#6f9ad2', '#fbd3a0']];
+const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), blend = (a, b, k) => `rgb(${hex(a).map((v, i) => Math.round(v + (hex(b)[i] - v) * k))})`;
+const at = (t) => { const i = Math.max(1, SKY.findIndex((s) => s[0] >= t)), a = SKY[i - 1], b = SKY[i], k = Math.max(0, Math.min(1, (t - a[0]) / (b[0] - a[0]))); return [blend(a[1], b[1], k), blend(a[2], b[2], k)]; };
+const night = (t) => Math.max(0, Math.min(1, (t - 18.4) / 2)) * Math.max(0, Math.min(1, (29.3 - t) / 1.4));
+let s = 11; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647), W = innerWidth, H = $('sky').clientHeight, big = W > 860;
+const ridge = (y0, amp, len, ph) => { let d = `M0 ${H}V${y0}`; for (let x = 0; x <= W + 10; x += 10) d += `L${x} ${(y0 - Math.abs(Math.sin(x / len + ph)) * amp - Math.sin(x / (len * 0.31) + ph * 3) * amp * 0.16 - Math.sin(x / 17 + ph) * amp * 0.03).toFixed(1)}`; return d + `V${H}Z`; };
+const tx = W * (big ? 0.4 : 0.68), ty = H * 0.845, k = big ? 1.5 : 1, tree = (x, y, h) => `<path d="M${x} ${y}V${y - h * 0.2}M${x} ${y - h}l${h * 0.2} ${h * 0.42}h${-h * 0.11}l${h * 0.17} ${h * 0.4}h${-h * 0.52}l${h * 0.17} ${-h * 0.4}h${-h * 0.11}Z" stroke="#070c1a" stroke-width="2" fill="#070c1a"/>`;
+$('sky').insertAdjacentHTML('afterbegin', `<svg class="art stars" aria-hidden="true">${Array.from({ length: big ? 220 : 110 }, () => { const y = rnd() ** 1.5 * H * 0.72; return `<circle cx="${(rnd() * W).toFixed(1)}" cy="${y.toFixed(1)}" r="${(0.5 + rnd() ** 3 * 1.5).toFixed(2)}" fill="#fff" opacity="${(0.35 + rnd() * 0.65).toFixed(2)}"/>`; }).join('')}</svg>
+<svg class="art" id="land" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${ridge(H * 0.72, H * 0.2, W * 0.34, 1.1)}"/><path d="${ridge(H * 0.8, H * 0.13, W * 0.24, 2.7)}"/><path d="${ridge(H * 0.87, H * 0.035, W * 0.5, 0.4)}"/>
+<g class="glow"><radialGradient id="lamp"><stop stop-color="#ffd48a" stop-opacity=".75"/><stop offset="1" stop-color="#ffb14d" stop-opacity="0"/></radialGradient><ellipse cx="${tx}" cy="${ty}" rx="${110 * k}" ry="${52 * k}" fill="url(#lamp)"/></g>
+<linearGradient id="cloth" x2="0" y2="1"><stop stop-color="#ffcf7d"/><stop offset="1" stop-color="#f08a3c"/></linearGradient><path d="M${tx - 46 * k} ${ty + 12 * k}Q${tx - 14 * k} ${ty - 14 * k} ${tx} ${ty - 40 * k}Q${tx + 14 * k} ${ty - 14 * k} ${tx + 46 * k} ${ty + 12 * k}Z" fill="url(#cloth)"/><path d="M${tx - 13 * k} ${ty + 12 * k}Q${tx - 3 * k} ${ty - 8 * k} ${tx} ${ty - 24 * k}Q${tx + 3 * k} ${ty - 8 * k} ${tx + 13 * k} ${ty + 12 * k}Z" fill="#7a3a12" opacity=".62"/>
+${[0.07, 0.13, 0.18, 0.9, 0.96].map((x, i) => tree(W * x, H * 0.9 + (i % 2) * 8, H * (0.13 + (i % 3) * 0.03))).join('')}</svg>`);
+const hills = [...$('land').children].slice(0, 3);
+function draw(t) {
+  const [a, b] = at(t), near = PLAN.reduce((p, c, i) => (Math.abs(c[0] - t) < Math.abs(PLAN[p][0] - t) ? i : p), 0), h = Math.floor(t) % 24, m = Math.floor((t % 1) * 12) * 5; now = t;
+  $('sky').style.background = `linear-gradient(${a}, ${b} 82%)`; $('sky').style.setProperty('--dark', night(t).toFixed(3)); hills.forEach((e, i) => e.setAttribute('fill', `color-mix(in oklab, ${b}, #070c1a ${[42, 66, 92][i]}%)`));
+  $('clock').textContent = `${h}:${String(m).padStart(2, '0')}`; $('doing').textContent = PLAN[near][1]; [...$('stops').children].forEach((e, i) => e.setAttribute('aria-checked', i === near)); $('sky').setAttribute('aria-valuenow', t.toFixed(1)); $('sky').setAttribute('aria-valuetext', `${h} 点，${PLAN[near][1]}`);
+}
+let now = 17.5, run = 0; $('stops').innerHTML = PLAN.map(([, w], i) => `<button role="radio" data-i="${i}">${w}</button>`).join('');
+/** 天从现在走到那个时间，中途再点就从半路改道 */
+function go(to, ms = 900) { cancelAnimationFrame(run); const from = now, t0 = performance.now(); if (calm) return draw(to); const step = (x) => { const k = Math.min(1, Math.max(0, (x - t0) / ms)); draw(from + (to - from) * (1 - (1 - k) ** 3)); if (k < 1) run = requestAnimationFrame(step); }; run = requestAnimationFrame(step); }
+$('stops').onclick = (e) => { const b = e.target.closest('[data-i]'); if (b) go(PLAN[b.dataset.i][0]); };
+let grip = null; const sky = $('sky'); sky.onpointerdown = (e) => { cancelAnimationFrame(run); grip = { x: e.clientX, t: now }; sky.setPointerCapture(e.pointerId); }; sky.onpointermove = (e) => { if (grip) draw(Math.max(17, Math.min(30, grip.t - ((e.clientX - grip.x) / W) * 9))); }; sky.onpointerup = sky.onpointercancel = () => (grip = null);
+sky.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); go(Math.max(17, Math.min(30, now + d)), 300); } };
+$('join').onclick = () => { $('toast').textContent = '这里接上你的报名'; $('toast').classList.add('show'); setTimeout(() => $('toast').classList.remove('show'), 2400); };
+draw(18.2); go(23, 1200);
+</script>
+</body>
+</html>

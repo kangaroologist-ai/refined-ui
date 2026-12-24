@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f3ee">
+<title>这周卖了多少杯</title>
+<!-- 起步草稿：看板、周报、统计。一定要换的三样：数据和结论、三个色相、主图。只换字不换图，就是换皮。
+谁、在哪用：奶茶店老板，周一早上在电脑前，路上用手机
+打开后最想知道的一件事：卖得好不好，哪天最忙
+主角：七根柱子
+签名：内容里的【一天从上午到晚上】变成界面里的【一根柱子从下长到上】
+画面：柱子从屏幕底边长上来，art.md 的 I 和 J
+颜色：中性带一点茶色；强调一 茶橙＝最忙的那一段；强调二 无
+首屏只放：总数、一句结论、七根柱子、卖得最多的几样
+点开才有的：每天每段卖了几杯（点那一天）
+动：点哪天，大数字、结论、排行一起换成那天的；再点一下回到整周 -->
+<style>/*BASE*/
+:root { --hue: 70; --hue-a: 50; --hue-b: 220; }
+main { display: grid; gap: 24px; padding: calc(var(--top) + 20px) 20px 0; }
+.sum { font-size: var(--t0); line-height: .95; } .say { margin-top: 10px; min-height: 2.44em; }
+.cols { display: flex; align-items: stretch; gap: clamp(3px, 1.2vw, 14px); height: min(54vh, 520px); }
+.col { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; text-align: center; cursor: pointer; }
+.col b { font: 500 clamp(15px, 1.9vw, 26px)/1.5 var(--num); color: var(--ink-2); }
+.col div { display: flex; flex-direction: column-reverse; gap: 2px; height: calc(var(--v) * 100%); border-radius: 10px 10px 0 0; overflow: hidden; transform-origin: bottom; animation: rise .48s var(--ease) backwards; animation-delay: calc(var(--i) * 35ms); }
+.col i { flex: var(--p) 1 0; background: color-mix(in oklab, var(--ink) 11%, transparent); transition: background-color .16s; }
+.col i.peak { background: color-mix(in oklab, var(--fill) 45%, transparent); }
+.col.on b { color: var(--ink); } .col.on i { background: color-mix(in oklab, var(--ink) 20%, transparent); } .col.on i.peak { background: var(--fill); }
+.col span { padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); font-size: var(--t4); color: var(--ink-2); } .col.on span { color: var(--ink); font-weight: 600; }
+@keyframes rise { from { transform: scaleY(0); } }
+.rank { isolation: isolate; padding-bottom: var(--bottom); } .rank .num { margin-left: auto; font-size: 20px; }
+.rank li { position: relative; display: flex; align-items: center; gap: 10px; min-height: 50px; padding: 0 14px; margin-bottom: 3px; }
+.rank li::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: 9px; background: color-mix(in oklab, var(--ink) 9%, transparent); transform-origin: left; transform: scaleX(var(--v)); transition: transform .5s var(--ease); }
+.rank li:first-child::before { background: color-mix(in oklab, var(--fill) 34%, transparent); }
+@media (min-width: 860px) {
+  main { grid-template: "sum rank" auto "cols rank" 1fr / 1.9fr minmax(280px, 1fr); gap: 0 6vw; height: 100dvh; padding: 40px 5vw 0; }
+  .head { grid-area: sum; } .cols { grid-area: cols; align-self: end; } .rank { grid-area: rank; align-self: end; padding-bottom: 40px; } .say { min-height: 0; }
+}
+</style>
+</head>
+<body>
+<main>
+  <div class="head"><p class="num sum"><span id="n"></span><small>杯</small></p><h1 class="say" id="say" style="font-size:var(--t2)"></h1></div>
+  <div class="cols" id="cols" role="group" aria-label="每天卖了几杯"></div>
+  <ol class="rank" id="rank"></ol>
+</main>
+<script>
+const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), PART = ['上午', '下午', '晚上'], LAST = 1486;   // LAST：上周总数
+let days = [['周一', 38, 82, 66], ['周二', 41, 77, 71], ['周三', 45, 96, 74], ['周四', 40, 88, 79], ['周五', 52, 121, 133], ['周六', 88, 207, 142], ['周日', 81, 176, 118]], items = [['杨枝甘露', 392], ['芋泥波波', 311], ['茉莉奶绿', 264], ['柠檬茶', 187], ['原味奶茶', 121]];
+if (q.get('data') === 'worst') { days = days.map(([d, ...p]) => [d, ...p.map((x) => x * 97)]); items = [['限定款海盐焦糖布丁芋泥波波奶茶大杯', 38123], ...items.map(([a, b]) => [a, b * 60])]; }
+if (q.get('empty')) { days = days.map(([d]) => [d, 0, 0, 0]); items = []; }
+const sum = (a) => a.reduce((x, y) => x + y, 0), total = days.map(([, ...p]) => sum(p)), all = sum(total), peak = Math.max(...total), best = total.indexOf(peak), fmt = (n) => Math.round(n).toLocaleString('en-US'); let on = -1;
+$('cols').innerHTML = days.map(([d, ...p], i) => `<button class="col" data-i="${i}" aria-label="${d} ${total[i]} 杯" style="--i:${i}"><b>${fmt(total[i])}</b><div style="--v:${((total[i] / (peak || 1)) * 0.86).toFixed(3)}">${p.map((x) => `<i class="${x && x === Math.max(...p) ? 'peak' : ''}" style="--p:${x}"></i>`).join('')}</div><span>${d}</span></button>`).join('');
+/** 结论由数据算出来，说人话：先说好不好，再说为什么 */
+function words(i) {
+  if (!all) return '这周还没开张'; if (i < 0) { const r = Math.round((all / (q.get('data') ? all : LAST) - 1) * 100), rest = (all - peak) / 6; return `${Math.abs(r) < 3 ? '和上周差不多' : `比上周${r > 0 ? '多' : '少'} ${Math.abs(r)}%`}，${days[best][0]}最忙，是平时的 ${(peak / rest).toFixed(1)} 倍`; }
+  const p = days[i].slice(1), k = p.indexOf(Math.max(...p)); return `${days[i][0]}${PART[k]}最忙，${fmt(p[k])} 杯`;
+}
+let shown = 0; function count(to) { cancelAnimationFrame(count.f); const from = shown, t0 = performance.now(), D = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 420; const step = (t) => { const k = D ? Math.min(1, (t - t0) / D) : 1; shown = from + (to - from) * (1 - (1 - k) ** 3); $('n').textContent = fmt(shown); if (k < 1) count.f = requestAnimationFrame(step); }; step(t0 + (D ? 0 : 1)); }
+function draw(i) {
+  on = i; const hot = i < 0 ? best : i; [...$('cols').children].forEach((c, k) => { c.classList.toggle('on', k === hot && all > 0); c.setAttribute('aria-pressed', k === i); });
+  count(i < 0 ? all : total[i]); $('say').textContent = words(i); const share = i < 0 ? 1 : total[i] / all, max = (items[0]?.[1] ?? 1) * share;
+  if (!$('rank').children.length) $('rank').innerHTML = items.slice(0, 5).map(([n]) => `<li><span style="min-width:0">${n}</span><span class="num"></span></li>`).join('');
+  [...$('rank').children].forEach((li, k) => { const v = items[k][1] * share; li.style.setProperty('--v', Math.max(0.03, v / max).toFixed(3)); li.lastElementChild.textContent = fmt(v); });
+}
+$('cols').onclick = (e) => { const c = e.target.closest('[data-i]'); if (c) draw(+c.dataset.i === on ? -1 : +c.dataset.i); };
+addEventListener('keydown', (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) draw(((on < 0 ? best : on) + d + 7) % 7); if (e.key === 'Escape') draw(-1); });
+draw(-1);
+</script>
+</body>
+</html>

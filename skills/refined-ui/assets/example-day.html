@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-light="day">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#8db9e2">
+<title>周六</title>
+<!-- 例子：一天的安排。演示底部抽屉、横滑卡片、一个进度管所有画面、天色横着刷过来。
+     标着「照抄」的几段是通用机制，可以搬走；内容、颜色和时间轴是这个题材自己的，别的界面要重新想。 -->
+<style>
+/* ═══ A. 令牌：颜色、字、阴影、曲线只从这里取，下面不再写新的 ═══ */
+@font-face { font-family: Num; src: url(numerals.woff2) format('woff2'); font-weight: 500; font-display: swap; } /* Barlow Condensed，只含数字，SIL OFL 1.1 */
+:root, [data-light=day] {
+  --bg: #eef2f5; --card: #fff; --ink: #101821; --ink-2: #5b6774; --line: rgba(16, 24, 33, .1);
+  --warm: #cb7618; --cool: #2b74c4;      /* 只有这两个强调色，各有一个固定的意思 */
+  --deep: #15263b;                       /* 卡片头图放字的深底 */
+  --float: #fff; --rim: transparent;     /* 浮在最上面的东西；入夜后比底亮一档，加一圈细边 */
+  --shadow: 0 1px 2px rgba(16, 24, 33, .08), 0 12px 32px rgba(16, 24, 33, .16);
+  --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --num: Num, -apple-system, "PingFang SC", "Noto Sans SC", sans-serif;
+  --ease: cubic-bezier(.32, .72, 0, 1); --ease-out: cubic-bezier(.23, 1, .32, 1);
+}
+[data-light=gold] { --bg: #f5e8d5; --card: #fffdfa; --ink: #20170f; --ink-2: #725f4d; --line: rgba(60, 38, 14, .12); --warm: #c06f10; --cool: #3a72ad; --deep: #35271b; --float: #fffdfa; --rim: transparent; --shadow: 0 1px 2px rgba(60, 38, 14, .08), 0 12px 32px rgba(60, 38, 14, .16); }
+[data-light=dusk] { --bg: #1c2d55; --card: #22345f; --ink: #f1f4ff; --ink-2: #b4c2e4; --line: rgba(255, 255, 255, .14); --warm: #ffc061; --cool: #9fccff; --deep: #172448; --float: #2d4277; --rim: rgba(255, 255, 255, .16); --shadow: 0 1px 2px rgba(5, 10, 30, .3), 0 12px 32px rgba(5, 10, 30, .4); }
+[data-light=night] { --bg: #0b101b; --card: #161d2c; --ink: #eef1f8; --ink-2: #98a3b8; --line: rgba(255, 255, 255, .11); --warm: #ffc061; --cool: #8ec4ff; --deep: #0c111c; --float: #2a344c; --rim: rgba(255, 255, 255, .16); --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 32px rgba(0, 0, 0, .5); }
+:root {
+  --top: max(12px, env(safe-area-inset-top)); --bottom: max(14px, env(safe-area-inset-bottom)); --side: 20px;
+  --rail: 44px; --hero: clamp(114px, 17vh, 132px); --strip: max(190px, 34vh);      /* strip：抽屉拉起后，主体还留多高 */
+  --peek: calc(var(--rail) + 10px + var(--hero) + var(--bottom));                  /* peek：收着时露出多高 */
+}
+@supports (height: 1dvh) { :root { --hero: clamp(114px, 17dvh, 132px); --strip: max(190px, 34dvh); } }
+
+/* ═══ B. 地基 ═══ */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; background: var(--bg); -webkit-text-size-adjust: 100%; }
+body { font: 16px/1.45 var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+button { all: unset; box-sizing: border-box; cursor: pointer; }
+ol { list-style: none; }
+:focus-visible { outline: 3px solid var(--cool); outline-offset: 3px; }
+.num { font-family: var(--num); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* ═══ C. 主体：铺满屏幕，是这一屏的主角 ═══ */
+#scene, .sky, #line, #pins { position: absolute; inset: 0; }
+#scene { overflow: hidden; }
+#line { width: 100%; height: 100%; pointer-events: none; }
+#pins { pointer-events: none; }
+/* 横着刷过来的幕布（照抄）：外层带一道 120px 的软边左右移动，里层反着移动，内容就留在原地 */
+.sweep { position: absolute; inset: 0 auto 0 0; width: calc(100% + 120px); overflow: hidden; pointer-events: none; will-change: transform; -webkit-mask-image: linear-gradient(90deg, transparent, #000 120px); mask-image: linear-gradient(90deg, transparent, #000 120px); }
+.sweep .hold { position: absolute; inset: 0 auto 0 0; width: calc(100% - 120px); will-change: transform; }
+.pin { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; display: grid; place-items: center; pointer-events: auto; will-change: transform; } /* 点击区 44，看上去只有 26 */
+.pin i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #fff; color: #101821; box-shadow: 0 2px 8px rgba(8, 14, 26, .28); transition: transform .38s var(--ease); }
+.pin svg { width: 15px; height: 15px; }
+.pin.on { z-index: 2; } .pin.on i { transform: scale(1.9); }
+
+/* ═══ D. 浮着的东西：一个按钮、一个菜单、一条提示 ═══ */
+.float { position: fixed; z-index: 20; top: var(--top); right: 14px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--float); color: var(--ink); box-shadow: 0 0 0 .5px var(--rim), 0 2px 10px rgba(8, 14, 26, .18); transition: transform .16s var(--ease-out), opacity .2s, background-color .14s, color .14s; }
+#away { position: fixed; inset: 0; z-index: 25; display: none; } #away.open { display: block; }
+#menu { position: fixed; z-index: 30; top: calc(var(--top) + 52px); right: 14px; min-width: 168px; padding: 6px; border-radius: 18px; background: var(--float); color: var(--ink); box-shadow: 0 0 0 .5px var(--rim), var(--shadow); transform-origin: calc(100% - 22px) -30px; opacity: 0; transform: scale(.94); visibility: hidden; transition: opacity .16s var(--ease-out), transform .2s var(--ease-out), visibility .2s; } /* 从按钮那里长出来 */
+#menu.open { opacity: 1; transform: none; visibility: visible; }
+#menu button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 0 14px 0 12px; border-radius: 12px; }
+#menu svg { color: var(--ink-2); } #menu button:active { background: var(--line); }
+#toast { position: fixed; z-index: 40; left: 50%; top: calc(var(--top) + 4px); translate: -50% 0; padding: 9px 16px; border-radius: 99px; background: rgba(12, 18, 28, .86); color: #fff; font-size: 14px; white-space: nowrap; opacity: 0; transform: translateY(-8px); pointer-events: none; transition: opacity .18s, transform .22s var(--ease-out); }
+#toast.show { opacity: 1; transform: none; }
+
+/* ═══ E. 抽屉（照抄）：只用原生滚动，不自己写手势物理 ═══ */
+.sheet { position: fixed; inset: 0; z-index: 10; overflow: hidden auto; overscroll-behavior: contain; pointer-events: none; scrollbar-width: none; }
+.sheet.live { scroll-snap-type: y proximity; }            /* 布局好了再由脚本打开，不然 Safari 一打开页面抽屉会自己升起来 */
+.sheet::-webkit-scrollbar, .deck::-webkit-scrollbar { display: none; }
+.gap { height: calc(100% - var(--peek)); }
+.gap i { display: block; height: 1px; scroll-snap-align: start; }   /* 收着的吸附点：必须是一条线 */
+.body { position: relative; pointer-events: auto; scroll-margin-top: var(--strip); }
+.catch { position: absolute; top: calc(-1 * var(--strip)); bottom: 0; width: 1px; pointer-events: none; scroll-snap-align: start; } /* 拉起的吸附区：必须盖满整屏，往下看才能随处停 */
+.deck { display: flex; align-items: stretch; gap: 10px; overflow: auto hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; padding-inline: var(--side); scroll-padding-inline: var(--side); scrollbar-width: none; }
+.slide { flex: 0 0 100%; min-height: calc(100vh - var(--strip) - 54px); scroll-snap-align: start; scroll-snap-stop: always; padding-bottom: var(--bottom); border-radius: 22px 22px 0 0; overflow: hidden; background: var(--card); color: var(--ink); }
+
+/* ═══ F. 签名元素：时间轴。格子宽 = 停留多久，颜色 = 那段时间的天色，不用图例 ═══ */
+.bar { position: sticky; z-index: 5; top: 0; margin-top: calc(-1 * var(--top)); padding: var(--top) var(--side) 10px; pointer-events: none; }
+.bar::before { content: ''; position: absolute; inset: 0 0 -8px; background: linear-gradient(var(--bg) 76%, transparent); opacity: 0; transition: opacity .2s; }
+.deep .bar::before { opacity: 1; } .deep .float { opacity: 0; pointer-events: none; }
+.ribbon { position: relative; contain: strict; pointer-events: auto; height: var(--rail); border-radius: 13px; overflow: hidden; background: var(--float); box-shadow: 0 0 0 .5px var(--rim), var(--shadow); touch-action: pan-y; cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.cells { position: absolute; inset: 0; display: flex; gap: 1.5px; pointer-events: none; }
+.cell { flex: var(--w) 1 0; min-width: 23px; display: grid; place-items: center; color: #101821; }
+.cell.dark { color: #fff; } .cell svg { width: 17px; height: 17px; }
+.cell.all { flex: 0 0 46px; background: var(--float); color: var(--ink); font: 600 13px/1 var(--sans); transition: background-color .14s, color .14s; }
+.lens { position: absolute; inset: 0 auto 0 0; border-radius: 13px; pointer-events: none; box-shadow: inset 0 0 0 1px rgba(10, 16, 28, .55), inset 0 0 0 3.5px #fff, inset 0 0 0 4px rgba(10, 16, 28, .3); }
+
+/* ═══ G. 卡片 ═══ */
+.hero { position: relative; height: var(--hero); overflow: hidden; color: #fff; background: var(--deep); }
+.hero :is(img, .pic) { position: absolute; left: 28%; width: 72%; height: 100%; object-fit: cover; object-position: var(--focus, 50% 50%); }
+.hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, var(--deep) 28%, color-mix(in srgb, var(--deep) 86%, transparent) 46%, color-mix(in srgb, var(--deep) 50%, transparent) 70%, color-mix(in srgb, var(--deep) 10%, transparent) 90%, transparent); } /* 字压在纯色上，照片从右边透出来 */
+.cap { position: absolute; z-index: 1; inset: 0 16px 0 18px; display: flex; flex-direction: column; justify-content: center; }
+.cap .when { display: flex; align-items: baseline; gap: 5px; margin: 0; font-size: 32px; line-height: 1; white-space: nowrap; }
+.when i { font-style: normal; font-size: 21px; opacity: .85; }
+.when b { margin-left: 6px; font: 500 14px/1 var(--sans); opacity: .95; }
+.cap h2 { margin-top: 6px; font-size: 20px; font-weight: 600; line-height: 1.22; }
+.cap h1 { font-size: 30px; font-weight: 600; line-height: 1.15; }
+.cap p { margin-top: 6px; font-size: 19px; line-height: 1.2; }
+.facts { padding: 8px 18px 20px; }
+.fact { display: flex; gap: 14px; width: 100%; padding: 9px 0; text-align: left; }
+.fact > svg { margin-top: 2px; color: var(--ink-2); }
+.todo { transition: transform .16s var(--ease-out); }
+.todo > svg { margin: -3px -4px 0 -5px; width: 30px; height: 30px; padding: 6px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--cool); color: var(--cool); transition: background-color .2s, color .2s; }
+.todo[aria-checked=true] { color: var(--ink-2); text-decoration: line-through; } .todo[aria-checked=true] > svg { background: var(--cool); color: var(--card); }
+.row { display: grid; grid-template-columns: 44px 30px 1fr auto; align-items: center; column-gap: 10px; width: 100%; min-height: 48px; transition: transform .16s var(--ease-out); }
+.row .num { font-size: 20px; } .row small { font-size: 13px; color: var(--ink-2); }
+.row i { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: #101821; } .row i.dark { color: #fff; } .row i svg { width: 16px; height: 16px; }
+.fold { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .32s var(--ease), opacity .2s; } /* 展开收起（照抄）：不用猜高度 */
+.fold > div { min-height: 0; overflow: hidden; visibility: hidden; transition: visibility .32s; }
+.open + .fold { grid-template-rows: 1fr; opacity: 1; } .open + .fold > div { visibility: visible; }
+.more-of { justify-content: flex-start; } .more-of > svg:last-child { margin-left: auto; transition: transform .32s var(--ease); } .more-of.open > svg:last-child { transform: rotate(180deg); }
+:is(.float, .row, .todo):active { transform: scale(.97); }                      /* 能按的都要有按下的反馈 */
+
+/* ═══ H. 横屏和桌面：同一套卡片靠左，主体在右 ═══ */
+@media (min-width: 860px), (orientation: landscape) and (max-height: 520px) {
+  .sheet { right: auto; width: clamp(320px, 46vw, 440px); padding-left: env(safe-area-inset-left); } .sheet.live { scroll-snap-type: none; }
+  .gap { height: 24px; } .deck { gap: 48px; align-items: flex-start; } .slide { min-height: 0; border-radius: 22px; box-shadow: var(--shadow); } .deep .float { opacity: 1; pointer-events: auto; }
+}
+@media (max-width: 374px) { .cap .when { font-size: 28px; } }
+@media (prefers-reduced-motion: reduce) { .pin i, .fold, #menu, #toast { transition-duration: .01s; } :is(.float, .row, .todo):active { transform: none; } }
+</style>
+</head>
+<body>
+<div id="scene">
+  <div class="sky" id="sky"></div>
+  <div class="sweep" id="sweep"><div class="hold"><div class="sky" id="sky2"></div></div></div>
+  <canvas id="line"></canvas>
+  <div id="pins"></div>
+</div>
+<button class="float" id="more" aria-label="菜单" aria-haspopup="menu" aria-expanded="false"></button>
+<div id="away"></div>
+<div id="menu" role="menu"></div>
+<main class="sheet" id="sheet">
+  <div class="gap"><i></i></div>
+  <div class="body">
+    <i class="catch"></i>
+    <div class="bar" id="bar"><div class="ribbon" id="ribbon" role="slider" tabindex="0" aria-label="时间"></div></div>
+    <ol class="deck" id="deck"></ol>
+  </div>
+</main>
+<output id="toast"></output>
+
+<script type="module">
+// ═══ 1. 内容：换题材先改这里 ═══
+const TITLE = '周六', DATE = '12.26';
+const ITEMS = [
+  { from: 7, to: 8.2, icon: 'walk', name: '走去江边', facts: [['pin', '滨江东门进'], ['jacket', '江风大，带件外套']] },
+  { from: 9.5, to: 11, icon: 'coffee', name: '咖啡馆写方案', facts: [['pin', '老码头 2 号楼 1 层'], ['search', '订靠窗的位子', 'todo'], ['clock', '11:00 前收尾']], more: ['swap', '换一家', [['pin', '隔壁的花房咖啡，走 3 分钟'], ['clock', '10:00 开门']]] },
+  { from: 12.3, to: 13.2, icon: 'noodle', name: '和阿青吃面', facts: [['pin', '人民路 88 号'], ['food', '拌面加一份焖肉']] },
+  { from: 14.5, to: 16.3, icon: 'museum', name: '看展', facts: [['ticket', '15:00 前入场'], ['camera', '二楼可以拍照，不能开闪光灯']] },
+  { from: 17.2, to: 18.6, icon: 'sunset', name: '天台看日落', facts: [['sunset', '日落 18:04'], ['view', '朝西那一侧没有遮挡']] },
+  { from: 20.5, to: 22, icon: 'train', name: '夜车回家', facts: [['ticket', '提前 20 分钟到站', 'todo'], ['train', '7 车 12F']] },
+];
+// 图标：Tabler Icons，MIT，(c) Paweł Kuna。整页只用这一套，线宽一致。
+const ICONS = {
+  walk: '<path d="M11 5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M7 21l3 -4"/><path d="M16 21l-2 -4l-3 -3l1 -6"/><path d="M6 12l2 -3l4 -1l3 3l3 1"/>',
+  coffee: '<path d="M3 14c.83 .642 2.077 1.017 3.5 1c1.423 .017 2.67 -.358 3.5 -1c.83 -.642 2.077 -1.017 3.5 -1c1.423 -.017 2.67 .358 3.5 1"/><path d="M8 3a2.4 2.4 0 0 0 -1 2a2.4 2.4 0 0 0 1 2"/><path d="M12 3a2.4 2.4 0 0 0 -1 2a2.4 2.4 0 0 0 1 2"/><path d="M3 10h14v5a6 6 0 0 1 -6 6h-2a6 6 0 0 1 -6 -6v-5"/><path d="M16.746 16.726a3 3 0 1 0 .252 -5.555"/>',
+  noodle: '<path d="M4 11h16a1 1 0 0 1 1 1v.5c0 1.5 -2.517 5.573 -4 6.5v1a1 1 0 0 1 -1 1h-8a1 1 0 0 1 -1 -1v-1c-1.687 -1.054 -4 -5 -4 -6.5v-.5a1 1 0 0 1 1 -1"/><path d="M12 4a2.4 2.4 0 0 0 -1 2a2.4 2.4 0 0 0 1 2"/><path d="M16 4a2.4 2.4 0 0 0 -1 2a2.4 2.4 0 0 0 1 2"/><path d="M8 4a2.4 2.4 0 0 0 -1 2a2.4 2.4 0 0 0 1 2"/>',
+  museum: '<path d="M8 18l2 -13l2 -2l2 2l2 13"/><path d="M5 21v-3h14v3"/><path d="M3 21l18 0"/>',
+  sunset: '<path d="M3 13h1"/><path d="M20 13h1"/><path d="M5.6 6.6l.7 .7"/><path d="M18.4 6.6l-.7 .7"/><path d="M8 13a4 4 0 1 1 8 0"/><path d="M3 17h18"/><path d="M7 20h5"/><path d="M16 20h1"/><path d="M12 5v-1"/>',
+  train: '<path d="M21 13c0 -3.87 -3.37 -7 -10 -7h-8"/><path d="M3 15h16a2 2 0 0 0 2 -2"/><path d="M3 6v5h17.5"/><path d="M3 11v4"/><path d="M8 11v-5"/><path d="M13 11v-4.5"/><path d="M3 19h18"/>',
+  pin: '<path d="M9 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M17.657 16.657l-4.243 4.243a2 2 0 0 1 -2.827 0l-4.244 -4.243a8 8 0 1 1 11.314 0"/>',
+  jacket: '<path d="M16 3l-4 5l-4 -5"/><path d="M12 19a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-8.172a2 2 0 0 1 .586 -1.414l.828 -.828a2 2 0 0 0 .586 -1.414v-2.172a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v2.172a2 2 0 0 0 .586 1.414l.828 .828a2 2 0 0 1 .586 1.414v8.172a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2"/><path d="M20 13h-3a1 1 0 0 0 -1 1v2a1 1 0 0 0 1 1h3"/><path d="M4 17h3a1 1 0 0 0 1 -1v-2a1 1 0 0 0 -1 -1h-3"/><path d="M12 19v-11"/>',
+  search: '<path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"/><path d="M21 21l-6 -6"/>',
+  clock: '<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M12 7v5l3 3"/>',
+  food: '<path d="M19 3v12h-5c-.023 -3.681 .184 -7.406 5 -12m0 12v6h-1v-3m-10 -14v17m-3 -17v3a3 3 0 1 0 6 0v-3"/>',
+  ticket: '<path d="M15 5l0 2"/><path d="M15 11l0 2"/><path d="M15 17l0 2"/><path d="M5 5h14a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-3a2 2 0 0 0 0 -4v-3a2 2 0 0 1 2 -2"/>',
+  camera: '<path d="M5 7h1a2 2 0 0 0 2 -2a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1a2 2 0 0 0 2 2h1a2 2 0 0 1 2 2v9a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-9a2 2 0 0 1 2 -2"/><path d="M9 13a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/>',
+  view: '<path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"/><path d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6"/>',
+  swap: '<path d="M7 10h14l-4 -4"/><path d="M17 14h-14l4 4"/>',
+  menu: '<path d="M4 6l16 0"/><path d="M4 12l16 0"/><path d="M4 18l16 0"/>',
+  share: '<path d="M8 9h-1a2 2 0 0 0 -2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-8a2 2 0 0 0 -2 -2h-1"/><path d="M12 14v-11"/><path d="M9 6l3 -3l3 3"/>',
+  copy: '<path d="M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667z"/><path d="M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1"/>',
+  down: '<path d="M6 9l6 6l6 -6"/>',
+};
+
+// ═══ 2. 颜色从内容里来：几点 → 天色 ═══
+const SKY = [[0, '#0b1020', '#161f38'], [5, '#141d3c', '#3a4674'], [6.4, '#5d7fb4', '#f1b98c'], [8, '#8db9e2', '#e3edf3'], [12, '#7db0e0', '#d8e8f3'], [16, '#8db4da', '#efe3cc'], [17.5, '#7391c4', '#f3bb82'], [18.6, '#2f437f', '#d98468'], [19.6, '#17234a', '#3d4a80'], [21, '#0d1428', '#1b2644'], [24, '#0b1020', '#161f38']];
+const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+const blend = (a, b, t) => `rgb(${rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * t))})`;
+const sky = (t) => { const i = Math.max(1, SKY.findIndex((s) => s[0] >= t)), a = SKY[i - 1], b = SKY[i], k = (t - a[0]) / (b[0] - a[0]); return [blend(a[1], b[1], k), blend(a[2], b[2], k)]; };
+const tone = (t) => (t >= 7.4 && t < 16.8 ? 'day' : t >= 16.8 && t < 18 ? 'gold' : t >= 5.6 && t < 19.4 ? 'dusk' : 'night');
+const dark = (t) => ['dusk', 'night'].includes(tone(t));
+
+// ═══ 3. 搭页面 ═══
+const $ = (q) => document.querySelector(q), root = document.documentElement;
+const h = (tag, props = {}, ...kids) => { const el = document.createElement(tag); for (const [k, v] of Object.entries(props)) if (v != null && v !== false) k.startsWith('on') ? el.addEventListener(k.slice(2), v) : el.setAttribute(k, v); el.append(...kids.flat(3).filter((x) => x != null && x !== false && x !== '')); return el; };
+const icon = (n) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = ICONS[n]; return s; };
+const clock = (t) => `${String(Math.floor(t)).padStart(2, '0')}:${String(Math.round((t % 1) * 60)).padStart(2, '0')}`;
+const long = (a, b) => { const m = Math.round((b - a) * 60), hh = Math.floor(m / 60); return `${hh ? `${hh} 小时` : ''}${hh && m % 60 ? ' ' : ''}${m % 60 ? `${m % 60} 分` : ''}`; };
+const N = ITEMS.length, mid = ITEMS.map((s) => (s.from + s.to) / 2), at = [12, ...mid];     // at[k]：第 k 张卡是几点，0 是封面
+const sheet = $('#sheet'), deck = $('#deck'), ribbon = $('#ribbon'), gap = $('.gap'), body = $('.body');
+
+const fact = ([ic, text, todo]) => (todo ? h('button', { class: 'fact todo', role: 'checkbox', 'aria-checked': 'false', onclick: (e) => { const b = e.currentTarget; b.setAttribute('aria-checked', String(b.getAttribute('aria-checked') !== 'true')); } }, icon(ic), text) : h('p', { class: 'fact' }, icon(ic), text));
+const pic = (t) => h('div', { class: 'pic', style: `background:radial-gradient(circle at 84% ${Math.round(88 - 62 * Math.max(-0.2, Math.sin(((t - 6) / 12) * Math.PI)))}%, rgba(255,255,255,.92) 0 13px, rgba(255,255,255,.22) 14px 24px, transparent 25px), linear-gradient(${sky(t).join(',')})` }); // 有照片就换成 h('img', { src, alt })
+deck.append(
+  h('li', { class: 'slide', 'data-light': 'day' }, h('div', { class: 'hero' }, pic(12), h('div', { class: 'cap' }, h('h1', {}, TITLE), h('p', { class: 'num' }, DATE))),
+    h('div', { class: 'facts' }, ITEMS.map((s, i) => h('button', { class: 'row', onclick: () => { goTo(i + 1); lower(); } }, h('span', { class: 'num' }, clock(s.from)), h('i', { class: dark(mid[i]) ? 'dark' : '', style: `background:${sky(mid[i])[0]}` }, icon(s.icon)), s.name, h('small', {}, long(s.from, s.to)))))),
+  ...ITEMS.map((s, i) => h('li', { class: 'slide', 'data-light': tone(mid[i]) },
+    h('div', { class: 'hero' }, pic(mid[i]), h('div', { class: 'cap' }, h('p', { class: 'when' }, h('time', { class: 'num' }, clock(s.from)), h('i', {}, '–'), h('time', { class: 'num' }, clock(s.to)), h('b', {}, long(s.from, s.to))), h('h2', {}, s.name))),
+    h('div', { class: 'facts' }, s.facts.map(fact), s.more && [h('button', { class: 'fact more-of', 'aria-expanded': 'false', onclick: (e) => { const on = e.currentTarget.classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', String(on)); } }, icon(s.more[0]), s.more[1], icon('down')), h('div', { class: 'fold' }, h('div', {}, s.more[2].map(fact)))]))));
+const slides = [...deck.children];
+const pins = ITEMS.map((s, i) => { const el = h('button', { class: 'pin', 'aria-label': `${clock(s.from)} ${s.name}`, onclick: () => goTo(i + 1) }, h('i', {}, icon(s.icon))); $('#pins').append(el); return el; });
+const lens = h('b', { class: 'lens' });
+ribbon.append(h('div', { class: 'cells' }, h('span', { class: 'cell all' }, '全天'), ITEMS.map((s, i) => h('span', { class: `cell ${dark(mid[i]) ? 'dark' : ''}`, style: `--w:${s.to - s.from};background:linear-gradient(90deg,${[0, 0.5, 1].map((k) => sky(s.from + (s.to - s.from) * k)[0]).join(',')})` }, icon(s.icon)))), lens);
+
+// ═══ 4. 镜头：每张卡看主体的哪一块。收着和拉起各算一份，中间按抽屉的高度过渡 ═══
+const wide = matchMedia('(min-width: 860px), (orientation: landscape) and (max-height: 520px)'), still = matchMedia('(prefers-reduced-motion: reduce)');
+const glide = () => (still.matches ? 'instant' : 'smooth'), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t;
+const wave = (t) => Math.sin(((t - 6) / 12) * Math.PI) * 6.4;                               // 太阳多高：白天在线上，夜里在线下
+let W = 0, H = 0, cells = [], cams = [];
+const step = () => slides[1].getBoundingClientRect().left - slides[0].getBoundingClientRect().left; // 一张卡多宽。带小数，不能用 offsetLeft
+const base = () => (wide.matches ? 0 : gap.offsetHeight - parseFloat(getComputedStyle(body).scrollMarginTop)); // 抽屉拉起时滚到哪
+function measure() {
+  W = innerWidth; H = innerHeight;
+  const c = $('#line'), d = Math.min(3, devicePixelRatio || 1); c.width = W * d; c.height = H * d; c.getContext('2d').setTransform(d, 0, 0, d, 0, 0);
+  const left = wide.matches ? sheet.offsetWidth : 0, peek = wide.matches ? 0 : H - gap.offsetHeight, strip = parseFloat(getComputedStyle(body).scrollMarginTop);
+  const look = (bottom, k) => { const w = W - left, tall = bottom - 70, x = left + w / 2, y = 60 + tall / 2; return k === 0 ? { t: 14.4, v: 0, s: Math.min((w - 60) / 17.4, tall / 15), x, y } : { t: at[k], v: wave(at[k]), s: Math.min(w / 7.2, tall / 5), x, y }; };
+  cams = at.map((_, k) => [look(H - peek, k), look(wide.matches ? H : strip, k)]);
+  cells = [...ribbon.querySelectorAll('.cell')].map((e) => ({ l: e.offsetLeft, w: e.offsetWidth }));
+}
+
+// ═══ 5. 一个进度管所有画面（照抄）：滑到哪，镜头、天色、点、框就到哪 ═══
+let p = 0, last = 0, raf = 0, cur = -1, fly = null;       // p：滑到第几张，带小数；fly：跳到远处时按时间播
+const SOFT = 120;
+const wake = () => { raf ||= requestAnimationFrame(frame); };
+function frame(now) {
+  raf = 0;
+  const want = clamp(deck.scrollLeft / step(), 0, N), dt = Math.min(50, now - last); last = now;
+  p = Math.abs(want - p) < 0.0015 || fly ? want : p + (want - p) * (1 - Math.exp(-dt / 45));  // 滚动事件来得不匀，追上去才顺
+  let a = Math.floor(p), b = Math.min(a + 1, N), t = p - a;
+  if (fly) { const k = Math.min(1, (now - fly.since) / 560), e = 1 - (1 - k) ** 3; ({ a, b } = fly); t = lerp(fly.t0, fly.t1, e); fly.t = t; if (k === 1) fly = null; }
+  paint(a, b, t, wide.matches ? 0 : clamp(sheet.scrollTop / Math.max(1, base()), 0, 1));
+  const i = Math.round(want); if (i !== cur) { cur = i; pins.forEach((el, n) => el.classList.toggle('on', n === i - 1)); ribbon.setAttribute('aria-valuenow', i); ribbon.setAttribute('aria-valuetext', i ? ITEMS[i - 1].name : TITLE); }
+  document.body.classList.toggle('deep', !wide.matches && sheet.scrollTop > base() + 60);
+  if (fly || p !== want) wake();
+}
+function paint(a, b, t, k) {
+  const cam = (i) => { const [m, n] = cams[i]; return { t: m.t, v: m.v, s: lerp(m.s, n.s, k), x: m.x, y: lerp(m.y, n.y, k) }; }, A = cam(a), B = cam(b);
+  const s = A.s * (B.s / A.s) ** t, ct = lerp(A.t, B.t, t), cv = lerp(A.v, B.v, t), X = lerp(A.x, B.x, t), Y = lerp(A.y, B.y, t), px = (h) => X + (h - ct) * s, py = (v) => Y - (v - cv) * s;
+  // 天色：a 在下面，b 从右边刷过来；浮着的东西各看自己的位置换色
+  const css = (i) => `linear-gradient(${sky(at[i]).join(',')})`; if ($('#sky').dataset.i !== String(a)) { $('#sky').style.background = css(a); $('#sky').dataset.i = a; } if ($('#sky2').dataset.i !== String(b)) { $('#sky2').style.background = css(b); $('#sky2').dataset.i = b; }
+  const e = W + SOFT / 2 - t * (W + SOFT), x = Math.round(e - SOFT / 2); $('#sweep').style.transform = `translateX(${x}px)`; $('#sweep .hold').style.transform = `translateX(${-x}px)`; // 取整，不然边上有细线
+  for (const [el, at0] of [[$('#more'), W - 36], [$('#menu'), W - 36], [$('#bar'), 44]]) { const l = tone(at[at0 > e ? b : a]); if (el.dataset.light !== l) el.dataset.light = l; }
+  // 太阳走过的线：白天实线，夜里点线
+  const g = $('#line').getContext('2d'), sun = ct, ink = '255,255,255'; g.clearRect(0, 0, W, H); g.lineCap = 'round';
+  g.fillStyle = 'rgba(8,14,30,.07)'; g.fillRect(0, py(0), W, H); // 地平线以下暗一点
+  for (const [from, to, dash] of [[6, 18, []], [18, 24, [0, 8]], [4, 6, [0, 8]]]) for (const [lo, hi, al] of [[from, Math.min(to, sun), 0.95], [Math.max(from, sun), to, 0.42]]) { if (lo >= hi) continue; g.beginPath(); for (let q = lo; q < hi + 0.05; q += 0.1) g.lineTo(px(Math.min(q, hi)), py(wave(Math.min(q, hi)))); g.setLineDash(dash); g.lineWidth = 3; g.strokeStyle = `rgba(${ink},${al})`; g.stroke(); }
+  const away = Math.min(1, Math.abs(t - Math.round(t)) * 6); if (away > 0.01) { g.globalAlpha = away; g.beginPath(); g.arc(px(sun), py(wave(sun)), 8, 0, 7); g.fillStyle = '#ffd27a'; g.shadowColor = 'rgba(255,200,110,.9)'; g.shadowBlur = 18; g.fill(); g.shadowBlur = 0; g.globalAlpha = 1; }
+  pins.forEach((el, i) => { el.style.transform = `translate(${px(mid[i])}px, ${py(wave(mid[i]))}px)`; });
+  const ca = cells[a], cb = cells[b]; lens.style.width = `${lerp(ca.w, cb.w, t)}px`; lens.style.transform = `translateX(${lerp(ca.l, cb.l, t)}px)`;
+}
+
+// ═══ 6. 停稳和补位（照抄）：滑动途中不改任何布局；停在半路自己补到位 ═══
+let held = false, rest = 0, home = 0, tries = 0, drag = null;
+const settle = () => { clearTimeout(rest); if (!held) rest = setTimeout(check, 140); };
+const check = () => { const x = deck.scrollLeft, y = sheet.scrollTop, me = rest; requestAnimationFrame(() => requestAnimationFrame(() => { if (me !== rest || held) return; if (x === deck.scrollLeft && y === sheet.scrollTop) sit(); else settle(); })); }; // 手机忙的时候也会一时没动静，再看两帧
+function sit() {
+  const q = deck.scrollLeft / step(), to = clamp(Math.round(q + Math.sign(q - home) * 0.3), 0, N), top = sheet.scrollTop, high = base(), half = !wide.matches && top > 2 && top < high - 2;
+  if (drag?.live) return;
+  if ((Math.abs(q - to) >= 0.01 || half) && tries++ < 4) { if (Math.abs(q - to) >= 0.01) deck.scrollTo({ left: to * step(), behavior: glide() }); if (half) sheet.scrollTo({ top: top > high / 2 ? high : 0, behavior: glide() }); rest = setTimeout(check, 420); return; }
+  tries = 0; deck.style.scrollSnapType = '';
+  if (to !== home) { home = to; if (top > high) sheet.scrollTo({ top: high, behavior: glide() }); }
+  const l = tone(at[to]); root.dataset.light = l; $('meta[name=theme-color]').content = blend(...Array(2).fill('#' + sky(at[to])[0].match(/\d+/g).map((v) => (+v).toString(16).padStart(2, '0')).join('')), 0);
+  history.replaceState(null, '', to ? `#${to}` : location.pathname + location.search);
+}
+function goTo(i) {
+  i = clamp(i, 0, N); const from = Math.round(p); if (i === from && !fly) return settle();
+  if (Math.abs(i - from) === 1 && !still.matches) return deck.scrollTo({ left: i * step(), behavior: 'smooth' });
+  if (!still.matches) fly = fly && (i === fly.a || i === fly.b) ? { ...fly, t0: fly.t, t1: i === fly.b ? 1 : 0, since: performance.now() } : { a: Math.min(from, i), b: Math.max(from, i), t: i > from ? 0 : 1, t0: i > from ? 0 : 1, t1: i > from ? 1 : 0, since: performance.now() }; // 跳到一半改主意，从半路接着走
+  deck.scrollTo({ left: i * step(), behavior: 'instant' }); wake(); settle();
+}
+const lower = () => { if (!wide.matches) sheet.scrollTo({ top: 0, behavior: glide() }); };
+for (const type of ['touchstart', 'touchend', 'touchcancel']) document.addEventListener(type, (e) => { held = e.touches.length > 0; settle(); }, { passive: true, capture: true });
+for (const el of [deck, sheet]) el.addEventListener('scroll', () => { settle(); wake(); }, { passive: true });
+
+// ═══ 7. 签名元素能点、能拖、能用键盘 ═══
+const progressAt = (x) => { x -= ribbon.getBoundingClientRect().left; const c = cells.map((q) => q.l + q.w / 2), k = c.findIndex((v) => x < v); return k === 0 ? 0 : k < 0 ? N : k - 1 + (x - c[k - 1]) / (c[k] - c[k - 1]); };
+ribbon.addEventListener('pointerdown', (e) => { if (e.isPrimary) drag = { x: e.clientX, live: false }; });
+ribbon.addEventListener('pointermove', (e) => { if (!drag || !e.buttons) return; if (!drag.live) { if (Math.abs(e.clientX - drag.x) < 5) return; drag.live = true; ribbon.setPointerCapture(e.pointerId); deck.style.scrollSnapType = 'none'; } deck.scrollLeft = progressAt(e.clientX) * step(); wake(); });
+const drop = (e) => { if (!drag) return; const live = drag.live; drag = null; if (live) { deck.scrollTo({ left: Math.round(deck.scrollLeft / step()) * step(), behavior: glide() }); settle(); } else if (e.type === 'pointerup') { const x = e.clientX - ribbon.getBoundingClientRect().left; goTo(Math.max(0, cells.findIndex((q) => x < q.l + q.w + 1))); } };
+ribbon.addEventListener('pointerup', drop); ribbon.addEventListener('pointercancel', drop);
+ribbon.setAttribute('aria-valuemin', 0); ribbon.setAttribute('aria-valuemax', N);
+ribbon.addEventListener('keydown', (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); goTo(Math.round(p) + d); } });
+$('#scene').addEventListener('click', (e) => { if (!e.target.closest('.pin')) goTo(0); });      // 点空白处回到全程
+
+// ═══ 8. 菜单和提示 ═══
+const say = (text) => { const el = $('#toast'); el.textContent = text; el.classList.add('show'); clearTimeout(say.t); say.t = setTimeout(() => el.classList.remove('show'), 1600); };
+const menu = (on) => { $('#menu').classList.toggle('open', on); $('#away').classList.toggle('open', on); $('#more').setAttribute('aria-expanded', String(on)); };
+const copy = async (text) => { try { await navigator.clipboard.writeText(text); say('已复制'); } catch { say('复制失败，长按文字试试'); } };
+$('#more').append(icon('menu'));
+$('#more').addEventListener('click', () => menu(!$('#menu').classList.contains('open')));
+$('#away').addEventListener('click', () => menu(false));
+$('#menu').append(
+  h('button', { role: 'menuitem', onclick: () => { menu(false); navigator.share ? navigator.share({ title: TITLE, url: location.href }).catch(() => {}) : copy(location.href); } }, icon('share'), '分享'),
+  h('button', { role: 'menuitem', onclick: () => { menu(false); copy(ITEMS.map((s) => `${clock(s.from)} ${s.name}`).join('\n')); } }, icon('copy'), '复制安排'));
+
+// ═══ 9. 开场：先摆好位置，再打开吸附 ═══
+const start = clamp(Number(location.hash.slice(1)) || 0, 0, N);
+measure(); deck.scrollLeft = start * step(); p = home = start; frame(performance.now()); sit();
+requestAnimationFrame(() => sheet.classList.add('live'));
+addEventListener('resize', () => { const k = home; measure(); deck.scrollTo({ left: k * step(), behavior: 'instant' }); fly = null; p = k; wake(); });
+</script>
+</body>
+</html>
