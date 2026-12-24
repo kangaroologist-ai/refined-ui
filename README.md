@@ -250,7 +250,7 @@ skills/refined-ui/
 
 ## 出处和许可
 
-正文、草稿和脚本用 [MIT](LICENSE) 许可。里面用到的和参考过的：
+正文、草稿和脚本用 [MIT](LICENSE) 许可。图标和数字字体来自别的项目，保留各自的许可，原文放在 [`assets/`](skills/refined-ui/assets) 里。用到的和参考过的：
 
 | 来源 | 用了什么 | 许可 |
 |---|---|---|
